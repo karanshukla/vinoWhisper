@@ -3,9 +3,10 @@ use cosmic_text::{
     fontdb,
 };
 
-use crate::captions::{Captions, Span, Tone};
+use crate::captions::{Block, Captions, Span, Tone};
 use crate::dictation::Pill;
 use crate::raster::{Canvas, Rect, Rgba};
+use crate::rollup;
 use crate::settings::TextSize;
 
 pub const LINES: usize = 2;
@@ -96,6 +97,8 @@ struct TextBlock {
 pub struct Painter {
     fonts: FontSystem,
     glyphs: SwashCache,
+    session: Option<u64>,
+    tops: Vec<Option<u64>>,
 }
 
 impl Painter {
@@ -105,6 +108,8 @@ impl Painter {
         Painter {
             fonts,
             glyphs: SwashCache::new(),
+            session: None,
+            tops: Vec::new(),
         }
     }
 
@@ -150,24 +155,71 @@ impl Painter {
             },
         );
 
-        let blocks = captions.blocks();
+        let blocks = captions.word_blocks();
+        if self.session != Some(captions.session()) || self.tops.len() != blocks.len() {
+            self.session = Some(captions.session());
+            self.tops = vec![None; blocks.len()];
+        }
+        let mut tops = std::mem::take(&mut self.tops);
         let mut top = top + g.status_line + g.gap;
-        for block in &blocks {
-            self.draw_text(
-                canvas,
-                block,
-                TextBlock {
-                    metrics: Metrics::new(g.caption_px, g.caption_line),
-                    weight: Weight::MEDIUM,
-                    style: Style::Normal,
-                    wrap: Wrap::WordOrGlyph,
-                    left,
-                    right,
-                    top,
-                    lines: LINES,
-                },
-            );
+        for (block, anchor) in blocks.iter().zip(&mut tops) {
+            let area = Rect {
+                x0: left,
+                y0: top,
+                x1: right,
+                y1: top + g.caption_line * LINES as f32,
+            };
+            self.draw_block(canvas, block, anchor, &g, area);
             top += g.caption_line * LINES as f32;
+        }
+        self.tops = tops;
+    }
+
+    fn draw_block(
+        &mut self,
+        canvas: &mut Canvas,
+        block: &Block,
+        anchor: &mut Option<u64>,
+        g: &Geometry,
+        area: Rect,
+    ) {
+        let metrics = Metrics::new(g.caption_px, g.caption_line);
+        let one_line = |left: f32, top: f32| TextBlock {
+            metrics,
+            weight: Weight::MEDIUM,
+            style: Style::Normal,
+            wrap: Wrap::None,
+            left,
+            right: area.x1,
+            top,
+            lines: 1,
+        };
+        let mut left = area.x0;
+        if let Some(label) = &block.label {
+            let label = std::slice::from_ref(label);
+            let width = self.measure(label, metrics, Style::Normal, area.x1 - area.x0);
+            self.draw_text(canvas, label, one_line(left, area.y0));
+            left += width + g.caption_px * 0.35;
+        }
+        let width = area.x1 - left;
+
+        let words = &block.words[rollup::from_top(&block.words, *anchor)..];
+        let lines = rollup::wrap(words, |text| {
+            let line = [Span::new(text, Tone::Caption)];
+            self.measure(&line, metrics, Style::Normal, width + 1.0) <= width
+        });
+        let shown = rollup::roll(words, &lines, anchor, LINES, block.message);
+        for (row, line) in lines[shown].iter().enumerate() {
+            let spans: Vec<Span> = line
+                .iter()
+                .enumerate()
+                .map(|(i, &at)| {
+                    let space = if i == 0 { "" } else { " " };
+                    Span::new(format!("{space}{}", words[at].text), words[at].tone)
+                })
+                .collect();
+            let top = area.y0 + g.caption_line * row as f32;
+            self.draw_text(canvas, &spans, one_line(left, top));
         }
     }
 
@@ -346,6 +398,8 @@ mod tests {
         Painter {
             fonts: FontSystem::new_with_fonts([]),
             glyphs: SwashCache::new(),
+            session: None,
+            tops: Vec::new(),
         }
     }
 

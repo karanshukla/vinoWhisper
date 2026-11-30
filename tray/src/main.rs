@@ -13,6 +13,7 @@ mod portal;
 mod protocol;
 mod raster;
 mod restart;
+mod rollup;
 mod session;
 mod shortcut;
 mod summaries;

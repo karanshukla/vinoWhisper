@@ -1,4 +1,5 @@
 use std::collections::VecDeque;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
 
 use crate::protocol::Event;
@@ -38,12 +39,30 @@ pub struct Span {
 }
 
 impl Span {
-    fn new(text: impl Into<String>, tone: Tone) -> Self {
+    pub fn new(text: impl Into<String>, tone: Tone) -> Self {
         Span {
             text: text.into(),
             tone,
         }
     }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Word {
+    pub text: String,
+    pub tone: Tone,
+    // Confirmed words only: the word's place in the session, which dropping
+    // old words never changes, so the overlay can hold a line on it (pinned by
+    // `rollup::tests::old_words_dropping_off_the_front_do_not_rewrap_the_lines_shown`).
+    pub at: Option<u64>,
+    pub breaks: bool,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Block {
+    pub label: Option<Span>,
+    pub words: Vec<Word>,
+    pub message: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -57,6 +76,7 @@ struct Flow {
     tokens: VecDeque<Token>,
     pending: Vec<String>,
     break_pending: bool,
+    dropped: u64,
 }
 
 impl Flow {
@@ -68,12 +88,40 @@ impl Flow {
             self.break_pending = false;
             self.tokens.push_back(Token::Word(word));
         }
-        while self.tokens.len() > KEEP_WORDS {
+        while self.tokens.len() > KEEP_WORDS || matches!(self.tokens.front(), Some(Token::Break)) {
             self.tokens.pop_front();
+            self.dropped += 1;
         }
-        while matches!(self.tokens.front(), Some(Token::Break)) {
-            self.tokens.pop_front();
+    }
+
+    fn pending_breaks(&self) -> bool {
+        self.break_pending && !self.tokens.is_empty()
+    }
+
+    fn words(&self, show_pending: bool) -> Vec<Word> {
+        let mut words = Vec::new();
+        let mut breaks = false;
+        for (i, token) in self.tokens.iter().enumerate() {
+            match token {
+                Token::Break => breaks = true,
+                Token::Word(text) => words.push(Word {
+                    text: text.clone(),
+                    tone: Tone::Caption,
+                    at: Some(self.dropped + i as u64),
+                    breaks: std::mem::take(&mut breaks),
+                }),
+            }
         }
+        if show_pending {
+            let mut breaks = self.pending_breaks();
+            words.extend(self.pending.iter().map(|text| Word {
+                text: text.clone(),
+                tone: Tone::Pending,
+                at: None,
+                breaks: std::mem::take(&mut breaks),
+            }));
+        }
+        words
     }
 
     fn text(&self) -> String {
@@ -96,6 +144,8 @@ impl Flow {
         let text = self.text();
         let lead = if text.is_empty() || text.ends_with('\n') {
             ""
+        } else if self.pending_breaks() {
+            "\n"
         } else {
             " "
         };
@@ -115,8 +165,11 @@ impl Flow {
 
 const LANES: [&str; 2] = ["them", "you"];
 
+static SESSIONS: AtomicU64 = AtomicU64::new(0);
+
 #[derive(Debug)]
 pub struct Captions {
+    session: u64,
     flow: Flow,
     lanes: [Flow; 2],
     stacked: bool,
@@ -125,6 +178,7 @@ pub struct Captions {
     device: Option<String>,
     language: String,
     task: String,
+    heard: String,
     speech: String,
     echo: Option<String>,
     degraded: bool,
@@ -143,6 +197,7 @@ impl Default for Captions {
 impl Captions {
     pub fn new() -> Self {
         Captions {
+            session: SESSIONS.fetch_add(1, Ordering::Relaxed),
             flow: Flow::default(),
             lanes: [Flow::default(), Flow::default()],
             stacked: false,
@@ -151,6 +206,7 @@ impl Captions {
             device: None,
             language: String::new(),
             task: String::new(),
+            heard: String::new(),
             speech: String::new(),
             echo: None,
             degraded: false,
@@ -206,6 +262,55 @@ impl Captions {
         self.stacked
     }
 
+    // A translation is reworded between passes, so its pending words get replaced
+    // rather than extended
+    // (pinned by `tests::pending_words_are_hidden_while_translating_from_another_language`).
+    fn shows_pending(&self) -> bool {
+        let source = if self.heard.is_empty() {
+            &self.language
+        } else {
+            &self.heard
+        };
+        self.task != "translate" || source == "en"
+    }
+
+    pub fn session(&self) -> u64 {
+        self.session
+    }
+
+    pub fn word_blocks(&self) -> Vec<Block> {
+        if !self.stacked {
+            let mut words = self.flow.words(self.shows_pending());
+            let message = words.is_empty();
+            if message {
+                let Span { text, tone } = self.placeholder();
+                words = text
+                    .split_whitespace()
+                    .map(|text| Word {
+                        text: text.to_owned(),
+                        tone,
+                        at: None,
+                        breaks: false,
+                    })
+                    .collect();
+            }
+            return vec![Block {
+                label: None,
+                words,
+                message,
+            }];
+        }
+        LANES
+            .iter()
+            .zip(&self.lanes)
+            .map(|(name, flow)| Block {
+                label: Some(Span::new(*name, Tone::Dim)),
+                words: flow.words(false),
+                message: false,
+            })
+            .collect()
+    }
+
     pub fn blocks(&self) -> Vec<Vec<Span>> {
         if !self.stacked {
             return vec![self.caption_spans()];
@@ -248,6 +353,7 @@ impl Captions {
                 self.phase = Phase::Live;
                 if !language.is_empty() {
                     self.speech = speech_label(&self.language, &self.task, &language);
+                    self.heard = language;
                 }
                 self.silent_for = None;
                 if self.cycles.len() == LAG_HISTORY {
@@ -334,7 +440,7 @@ impl Captions {
     }
 
     pub fn caption_spans(&self) -> Vec<Span> {
-        let mut spans = self.flow.spans(true);
+        let mut spans = self.flow.spans(self.shows_pending());
         if spans.is_empty() {
             spans.push(self.placeholder());
         }
@@ -641,6 +747,51 @@ mod tests {
         assert_eq!(status("fr", "transcribe"), "live · NPU · fr");
         assert_eq!(status("auto", "translate"), "live · NPU · auto → en");
         assert_eq!(status("", ""), "live · NPU");
+    }
+
+    #[test]
+    fn pending_words_are_hidden_while_translating_from_another_language() {
+        let shown = |language: &str, task: &str, heard: &str| {
+            let mut captions = Captions::new();
+            captions.apply(Event::Ready {
+                device: "NPU".into(),
+                degraded: false,
+                warnings: vec![],
+                language: language.into(),
+                task: task.into(),
+            });
+            captions.apply(Event::Cycle {
+                confirmed: vec!["Hello".into()],
+                pending: vec!["there".into()],
+                total_s: 1.0,
+                language: heard.into(),
+                lane: String::new(),
+            });
+            let spans: Vec<String> = body(&captions).into_iter().map(|(text, _)| text).collect();
+            let words: Vec<String> = captions.word_blocks()[0]
+                .words
+                .iter()
+                .map(|word| word.text.clone())
+                .collect();
+            assert_eq!(
+                spans.concat(),
+                words.join(" "),
+                "the overlay and the frame agree"
+            );
+            words.len() == 2
+        };
+        assert!(!shown("auto", "translate", "es"));
+        assert!(
+            !shown("auto", "translate", ""),
+            "not yet known to be English"
+        );
+        assert!(!shown("fr", "translate", ""));
+        assert!(
+            shown("auto", "translate", "en"),
+            "English in is a transcript"
+        );
+        assert!(shown("en", "transcribe", ""));
+        assert!(shown("auto", "transcribe", "es"));
     }
 
     #[test]
