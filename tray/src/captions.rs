@@ -178,6 +178,7 @@ pub struct Captions {
     device: Option<String>,
     language: String,
     task: String,
+    heard: String,
     speech: String,
     echo: Option<String>,
     degraded: bool,
@@ -205,6 +206,7 @@ impl Captions {
             device: None,
             language: String::new(),
             task: String::new(),
+            heard: String::new(),
             speech: String::new(),
             echo: None,
             degraded: false,
@@ -260,13 +262,25 @@ impl Captions {
         self.stacked
     }
 
+    // A translation is reworded between passes, so its pending words get replaced
+    // rather than extended
+    // (pinned by `tests::pending_words_are_hidden_while_translating_from_another_language`).
+    fn shows_pending(&self) -> bool {
+        let source = if self.heard.is_empty() {
+            &self.language
+        } else {
+            &self.heard
+        };
+        self.task != "translate" || source == "en"
+    }
+
     pub fn session(&self) -> u64 {
         self.session
     }
 
     pub fn word_blocks(&self) -> Vec<Block> {
         if !self.stacked {
-            let mut words = self.flow.words(true);
+            let mut words = self.flow.words(self.shows_pending());
             let message = words.is_empty();
             if message {
                 let Span { text, tone } = self.placeholder();
@@ -339,6 +353,7 @@ impl Captions {
                 self.phase = Phase::Live;
                 if !language.is_empty() {
                     self.speech = speech_label(&self.language, &self.task, &language);
+                    self.heard = language;
                 }
                 self.silent_for = None;
                 if self.cycles.len() == LAG_HISTORY {
@@ -425,7 +440,7 @@ impl Captions {
     }
 
     pub fn caption_spans(&self) -> Vec<Span> {
-        let mut spans = self.flow.spans(true);
+        let mut spans = self.flow.spans(self.shows_pending());
         if spans.is_empty() {
             spans.push(self.placeholder());
         }
@@ -732,6 +747,51 @@ mod tests {
         assert_eq!(status("fr", "transcribe"), "live · NPU · fr");
         assert_eq!(status("auto", "translate"), "live · NPU · auto → en");
         assert_eq!(status("", ""), "live · NPU");
+    }
+
+    #[test]
+    fn pending_words_are_hidden_while_translating_from_another_language() {
+        let shown = |language: &str, task: &str, heard: &str| {
+            let mut captions = Captions::new();
+            captions.apply(Event::Ready {
+                device: "NPU".into(),
+                degraded: false,
+                warnings: vec![],
+                language: language.into(),
+                task: task.into(),
+            });
+            captions.apply(Event::Cycle {
+                confirmed: vec!["Hello".into()],
+                pending: vec!["there".into()],
+                total_s: 1.0,
+                language: heard.into(),
+                lane: String::new(),
+            });
+            let spans: Vec<String> = body(&captions).into_iter().map(|(text, _)| text).collect();
+            let words: Vec<String> = captions.word_blocks()[0]
+                .words
+                .iter()
+                .map(|word| word.text.clone())
+                .collect();
+            assert_eq!(
+                spans.concat(),
+                words.join(" "),
+                "the overlay and the frame agree"
+            );
+            words.len() == 2
+        };
+        assert!(!shown("auto", "translate", "es"));
+        assert!(
+            !shown("auto", "translate", ""),
+            "not yet known to be English"
+        );
+        assert!(!shown("fr", "translate", ""));
+        assert!(
+            shown("auto", "translate", "en"),
+            "English in is a transcript"
+        );
+        assert!(shown("en", "transcribe", ""));
+        assert!(shown("auto", "transcribe", "es"));
     }
 
     #[test]
