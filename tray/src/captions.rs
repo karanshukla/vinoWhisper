@@ -1,4 +1,5 @@
 use std::collections::VecDeque;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
 
 use crate::protocol::Event;
@@ -38,12 +39,29 @@ pub struct Span {
 }
 
 impl Span {
-    fn new(text: impl Into<String>, tone: Tone) -> Self {
+    pub fn new(text: impl Into<String>, tone: Tone) -> Self {
         Span {
             text: text.into(),
             tone,
         }
     }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Word {
+    pub text: String,
+    pub tone: Tone,
+    // Confirmed words only: the word's place in the session, which dropping
+    // old words never changes, so the overlay can hold a line on it (pinned by
+    // `rollup::tests::old_words_dropping_off_the_front_do_not_rewrap_the_lines_shown`).
+    pub at: Option<u64>,
+    pub breaks: bool,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Block {
+    pub label: Option<Span>,
+    pub words: Vec<Word>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -57,6 +75,7 @@ struct Flow {
     tokens: VecDeque<Token>,
     pending: Vec<String>,
     break_pending: bool,
+    dropped: u64,
 }
 
 impl Flow {
@@ -68,12 +87,40 @@ impl Flow {
             self.break_pending = false;
             self.tokens.push_back(Token::Word(word));
         }
-        while self.tokens.len() > KEEP_WORDS {
+        while self.tokens.len() > KEEP_WORDS || matches!(self.tokens.front(), Some(Token::Break)) {
             self.tokens.pop_front();
+            self.dropped += 1;
         }
-        while matches!(self.tokens.front(), Some(Token::Break)) {
-            self.tokens.pop_front();
+    }
+
+    fn pending_breaks(&self) -> bool {
+        self.break_pending && !self.tokens.is_empty()
+    }
+
+    fn words(&self, show_pending: bool) -> Vec<Word> {
+        let mut words = Vec::new();
+        let mut breaks = false;
+        for (i, token) in self.tokens.iter().enumerate() {
+            match token {
+                Token::Break => breaks = true,
+                Token::Word(text) => words.push(Word {
+                    text: text.clone(),
+                    tone: Tone::Caption,
+                    at: Some(self.dropped + i as u64),
+                    breaks: std::mem::take(&mut breaks),
+                }),
+            }
         }
+        if show_pending {
+            let mut breaks = self.pending_breaks();
+            words.extend(self.pending.iter().map(|text| Word {
+                text: text.clone(),
+                tone: Tone::Pending,
+                at: None,
+                breaks: std::mem::take(&mut breaks),
+            }));
+        }
+        words
     }
 
     fn text(&self) -> String {
@@ -96,6 +143,8 @@ impl Flow {
         let text = self.text();
         let lead = if text.is_empty() || text.ends_with('\n') {
             ""
+        } else if self.pending_breaks() {
+            "\n"
         } else {
             " "
         };
@@ -115,8 +164,11 @@ impl Flow {
 
 const LANES: [&str; 2] = ["them", "you"];
 
+static SESSIONS: AtomicU64 = AtomicU64::new(0);
+
 #[derive(Debug)]
 pub struct Captions {
+    session: u64,
     flow: Flow,
     lanes: [Flow; 2],
     stacked: bool,
@@ -143,6 +195,7 @@ impl Default for Captions {
 impl Captions {
     pub fn new() -> Self {
         Captions {
+            session: SESSIONS.fetch_add(1, Ordering::Relaxed),
             flow: Flow::default(),
             lanes: [Flow::default(), Flow::default()],
             stacked: false,
@@ -204,6 +257,37 @@ impl Captions {
     // (pinned by `tests::two_lanes_stack_them_above_you_with_no_pending_words`).
     pub fn stacked(&self) -> bool {
         self.stacked
+    }
+
+    pub fn session(&self) -> u64 {
+        self.session
+    }
+
+    pub fn word_blocks(&self) -> Vec<Block> {
+        if !self.stacked {
+            let mut words = self.flow.words(true);
+            if words.is_empty() {
+                let Span { text, tone } = self.placeholder();
+                words = text
+                    .split_whitespace()
+                    .map(|text| Word {
+                        text: text.to_owned(),
+                        tone,
+                        at: None,
+                        breaks: false,
+                    })
+                    .collect();
+            }
+            return vec![Block { label: None, words }];
+        }
+        LANES
+            .iter()
+            .zip(&self.lanes)
+            .map(|(name, flow)| Block {
+                label: Some(Span::new(*name, Tone::Dim)),
+                words: flow.words(false),
+            })
+            .collect()
     }
 
     pub fn blocks(&self) -> Vec<Vec<Span>> {
