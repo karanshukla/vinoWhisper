@@ -208,7 +208,7 @@ impl Painter {
             let line = [Span::new(text, Tone::Caption)];
             self.measure(&line, metrics, Style::Normal, width + 1.0) <= width
         });
-        let shown = rollup::roll(words, &lines, anchor, LINES);
+        let shown = rollup::roll(words, &lines, anchor, LINES, block.message);
         for (row, line) in lines[shown].iter().enumerate() {
             let spans: Vec<Span> = line
                 .iter()

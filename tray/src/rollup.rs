@@ -34,17 +34,21 @@ pub fn wrap(words: &[Word], mut fits: impl FnMut(&str) -> bool) -> Vec<Vec<usize
 // Roll-up, as broadcast captions do: the top line only ever moves down the
 // text, and only onto a confirmed word, so pending words that come and go
 // cannot pull the lines back down (pinned by
-// `tests::pending_words_that_shrink_do_not_scroll_back`).
+// `tests::pending_words_that_shrink_do_not_scroll_back` and
+// `tests::a_first_decode_longer_than_the_box_shows_its_start`). A message
+// shows its end, where the fix is
+// (pinned by `tests::a_long_message_shows_its_last_lines`).
 pub fn roll(
     words: &[Word],
     lines: &[Vec<usize>],
     top: &mut Option<u64>,
     shown: usize,
+    message: bool,
 ) -> Range<usize> {
     if lines.len() <= shown {
         return 0..lines.len();
     }
-    if words.iter().all(|word| word.at.is_none()) {
+    if message {
         return lines.len() - shown..lines.len();
     }
     let mut first = lines.len() - shown;
@@ -80,7 +84,7 @@ mod tests {
         let block = captions.word_blocks().remove(0);
         let words = &block.words[from_top(&block.words, *top)..];
         let lines = wrap(words, |text| text.chars().count() <= WIDTH);
-        let range = roll(words, &lines, top, SHOWN);
+        let range = roll(words, &lines, top, SHOWN, block.message);
         lines[range]
             .iter()
             .map(|line| {
@@ -196,10 +200,36 @@ mod tests {
     }
 
     #[test]
-    fn with_nothing_confirmed_the_last_lines_show() {
+    fn a_long_message_shows_its_last_lines() {
         let words: Vec<Word> = ["a", "b", "c"].into_iter().map(|t| word(t, None)).collect();
         let lines = wrap(&words, |t| t.len() <= 1);
         let mut top = None;
-        assert_eq!(roll(&words, &lines, &mut top, SHOWN), 1..3);
+        assert_eq!(roll(&words, &lines, &mut top, SHOWN, true), 1..3);
+    }
+
+    #[test]
+    fn a_first_decode_longer_than_the_box_shows_its_start() {
+        let mut captions = Captions::new();
+        let mut top = None;
+        captions.apply(cycle(
+            &[],
+            &[
+                "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+            ],
+        ));
+        let first = screen(&captions, &mut top);
+        assert_eq!(first, ["one two three four", "five six seven eight"]);
+
+        captions.apply(cycle(
+            &["one", "two"],
+            &[
+                "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+            ],
+        ));
+        assert_eq!(
+            screen(&captions, &mut top),
+            first,
+            "the first word confirming does not move the lines"
+        );
     }
 }

@@ -62,6 +62,7 @@ pub struct Word {
 pub struct Block {
     pub label: Option<Span>,
     pub words: Vec<Word>,
+    pub message: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -266,7 +267,8 @@ impl Captions {
     pub fn word_blocks(&self) -> Vec<Block> {
         if !self.stacked {
             let mut words = self.flow.words(true);
-            if words.is_empty() {
+            let message = words.is_empty();
+            if message {
                 let Span { text, tone } = self.placeholder();
                 words = text
                     .split_whitespace()
@@ -278,7 +280,11 @@ impl Captions {
                     })
                     .collect();
             }
-            return vec![Block { label: None, words }];
+            return vec![Block {
+                label: None,
+                words,
+                message,
+            }];
         }
         LANES
             .iter()
@@ -286,6 +292,7 @@ impl Captions {
             .map(|(name, flow)| Block {
                 label: Some(Span::new(*name, Tone::Dim)),
                 words: flow.words(false),
+                message: false,
             })
             .collect()
     }
