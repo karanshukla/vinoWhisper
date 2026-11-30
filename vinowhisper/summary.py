@@ -9,7 +9,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Protocol
 
-from . import atomic, bundle, config, llm
+from . import atomic, bundle, config, events, llm
 from . import playing as now_playing
 from .llm import Preempted
 
@@ -34,6 +34,9 @@ FOOTER = "_Machine-written summary. The transcript is the record; check it at th
 TRAY_SOCKET = "vinowhisper-tray.sock"
 
 _STAMP_IN_TEXT = re.compile(r"\[(\d{2,}):(\d{2})\]")
+_PARAGRAPH_HEAD = re.compile(
+    rf"{_STAMP_IN_TEXT.pattern} (?:(?:{events.LANE_YOU}|{events.LANE_THEM}): )?"
+)
 # What the model writes on its own: "[06:32]" anywhere, "14:22 " to open a line, "(0:02)" to end one.
 _STAMP_WRITTEN = re.compile(r"[\[(]\d{1,}:\d{2}[\])]|^\d{1,}:\d{2}\b[:.]?")
 _SENTENCE_END = re.compile(
@@ -102,8 +105,8 @@ def paragraphs(transcript: str) -> list[str]:
 
 
 def _split_long(paragraph: str, limit: int) -> list[str]:
-    stamp = _STAMP_IN_TEXT.match(paragraph)
-    prefix = stamp.group(0) + " " if stamp else ""
+    head = _PARAGRAPH_HEAD.match(paragraph)
+    prefix = head.group(0) if head else ""
     pieces: list[str] = []
     current = ""
     for word in paragraph.split():

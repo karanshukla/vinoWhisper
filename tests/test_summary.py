@@ -105,6 +105,21 @@ def test_a_paragraph_longer_than_a_chunk_is_split_and_keeps_its_stamp():
     assert all(len(part) <= 300 for part in parts)
 
 
+@pytest.mark.parametrize("lane", ["you", "them"])
+def test_a_long_paragraph_on_a_call_keeps_its_speaker_on_every_piece(lane):
+    text = f"[05:00] {lane}: " + " ".join(["word"] * 400)
+    parts = summary.chunks(text, limit=300)
+    assert len(parts) > 1
+    assert all(part.startswith(f"[05:00] {lane}: ") for part in parts)
+    assert all(len(part) <= 300 for part in parts)
+
+
+def test_a_word_that_ends_in_a_colon_is_not_taken_for_a_speaker():
+    text = "[05:00] note: " + " ".join(["word"] * 400)
+    parts = summary.chunks(text, limit=300)
+    assert all(part.startswith("[05:00] word") for part in parts[1:])
+
+
 def _generate(model):
     return lambda s, u, n, prefill: model.generate(
         s, u, n, summary.REPETITION_PENALTY, prefill=prefill
