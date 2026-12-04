@@ -3,16 +3,13 @@ use super::*;
 impl SettingsWindow {
     pub(super) fn speech(&mut self, ui: &mut egui::Ui) -> bool {
         if let Some(notice) = self.notice.clone() {
-            ui.add_space(12.0);
-            if widgets::notice(ui, Tone::Error, &notice) {
+            if widgets::toast(ui.ctx(), Tone::Error, &notice) {
                 self.notice = None;
             }
-        }
-        if let Some(note) = self.speech_note.clone() {
-            ui.add_space(12.0);
-            if widgets::notice(ui, Tone::Info, &note) {
-                self.speech_note = None;
-            }
+        } else if let Some(note) = self.speech_note.clone()
+            && widgets::toast(ui.ctx(), Tone::Info, &note)
+        {
+            self.speech_note = None;
         }
         let [recognition, _] = widgets::columns(ui, |ui, column| match column {
             Column::Left => self.recognition(ui),

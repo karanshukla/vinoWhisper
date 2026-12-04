@@ -88,9 +88,14 @@ impl SessionsWindow {
 
         let n = listing.as_ref().map_or(0, |l| l.sessions.len());
         section(ui, "Sessions", n);
-        if !state.error.is_empty() {
-            widgets::notice(ui, Tone::Error, &format!("Action failed: {}", state.error));
-            ui.add_space(8.0);
+        if !state.error.is_empty()
+            && widgets::toast(
+                ui.ctx(),
+                Tone::Error,
+                &format!("Action failed: {}", state.error),
+            )
+        {
+            self.state.lock().unwrap().error.clear();
         }
         match &state.listing {
             None => {

@@ -82,7 +82,6 @@ impl SessionsWindow {
         let Some(result) = &state.opened else {
             return;
         };
-        ui.add_space(12.0);
         let dismissed = match result {
             Ok(opened) => {
                 let path = &opened.exported.path;
@@ -94,18 +93,20 @@ impl SessionsWindow {
                 } else {
                     format!("Opened {}.", path.display())
                 };
-                widgets::banner(ui, Tone::Info, &text, |ui| {
-                    let dismissed = ui.add(Button::ghost("Dismiss").small()).clicked();
-                    if ui
-                        .add(Button::secondary("Show in folder").small())
-                        .clicked()
-                    {
+                match widgets::toast_action(ui.ctx(), Tone::Info, &text, "Show in folder") {
+                    widgets::ToastOutcome::Open => false,
+                    widgets::ToastOutcome::Action => {
                         sessions::show_in_folder(path);
+                        false
                     }
-                    dismissed
-                })
+                    widgets::ToastOutcome::Dismissed => true,
+                }
             }
-            Err(why) => widgets::notice(ui, Tone::Error, &format!("Could not open file: {why}")),
+            Err(why) => widgets::toast(
+                ui.ctx(),
+                Tone::Error,
+                &format!("Could not open file: {why}"),
+            ),
         };
         if dismissed {
             self.state.lock().unwrap().opened = None;
