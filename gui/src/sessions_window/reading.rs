@@ -45,11 +45,14 @@ impl SessionsWindow {
     }
 
     pub(super) fn read_notice(&mut self, ui: &mut egui::Ui) {
-        if let Some(why) = self.read_error.clone() {
-            ui.add_space(12.0);
-            if widgets::notice(ui, Tone::Error, &format!("Reading aloud stopped: {why}")) {
-                self.read_error = None;
-            }
+        if let Some(why) = self.read_error.clone()
+            && widgets::toast(
+                ui.ctx(),
+                Tone::Error,
+                &format!("Reading aloud stopped: {why}"),
+            )
+        {
+            self.read_error = None;
         }
     }
 }

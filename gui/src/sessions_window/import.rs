@@ -106,34 +106,38 @@ impl SessionsWindow {
         let Some(result) = &state.imported else {
             return;
         };
-        ui.add_space(12.0);
         let dismissed = match result {
-            Ok(path) => widgets::banner(
-                ui,
-                Tone::Info,
-                "Imported and queued for summarisation.",
-                |ui| {
-                    let dismissed = ui.add(Button::ghost("Dismiss").small()).clicked();
-                    let read = ui.add(Button::secondary("Transcript").small());
-                    if a11y::for_what(read, "of the import").clicked() {
-                        self.open(
-                            ui.ctx(),
-                            Target {
-                                path: path.clone(),
-                                part: Part::Transcript,
-                                at_s: None,
-                            },
-                        );
-                    }
-                    dismissed
-                },
-            ),
-            Err(why) => widgets::notice(ui, Tone::Error, &format!("Import failed: {why}")),
+            Ok(path) => {
+                ui.add_space(12.0);
+                widgets::banner(
+                    ui,
+                    Tone::Info,
+                    "Imported and queued for summarisation.",
+                    |ui| {
+                        let dismissed = ui.add(Button::ghost("Dismiss").small()).clicked();
+                        let read = ui.add(Button::secondary("Transcript").small());
+                        if a11y::for_what(read, "of the import").clicked() {
+                            self.open(
+                                ui.ctx(),
+                                Target {
+                                    path: path.clone(),
+                                    part: Part::Transcript,
+                                    at_s: None,
+                                },
+                            );
+                        }
+                        dismissed
+                    },
+                )
+            }
+            Err(why) => widgets::toast(ui.ctx(), Tone::Error, &format!("Import failed: {why}")),
         };
         let mut warned = false;
         for warning in &state.import_warnings {
             ui.add_space(8.0);
-            warned |= widgets::notice(ui, Tone::Warn, &format!("Import note: {warning}."));
+            warned |= widgets::banner(ui, Tone::Warn, &format!("Import note: {warning}."), |ui| {
+                ui.add(Button::ghost("Dismiss").small()).clicked()
+            });
         }
         if dismissed || warned {
             let mut state = self.state.lock().unwrap();
