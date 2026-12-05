@@ -10,6 +10,18 @@ hand-refined — the release workflow reads its notes from here, so edits stick.
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-12-05
+
+### 🚀 Features
+
+- **Notices show as floating toasts.** The settings and Sessions windows (vino-user-interface 0.6.2) show transient messages as floating toasts instead of in a bar.
+
+### 🐛 Bug Fixes
+
+- **Long session metadata no longer overlaps the viewer's header actions.**
+- **Summaries keep the speaker label on every piece of a split paragraph.**
+- **The tray's caption lines stop jumping up and down.**
+
 ## [1.10.0] - 2026-11-27
 
 ### 🚀 Features
