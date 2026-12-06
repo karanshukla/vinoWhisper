@@ -468,17 +468,10 @@ _LOCKED_AS = {
     "tokenizers_version": "tokenizers",
 }
 
-# Lock drift already acknowledged, waiting on a re-export and re-pin on the
-# NPU. Recorded 2026-10-02: the lock moved openvino to 2026.4.1, optimum-intel
-# to 2.2.0 and torch to 2.14.1 after the 2026-09-12 pin, so every fresh
-# `uv sync --extra export` exports bytes the pin calls drift. Re-pin with
-# scripts/update_digests.py and empty this; never add to it to make CI pass.
-_ACKNOWLEDGED_LOCK_DRIFT = {
-    "openvino_version": "2026.4.1",
-    "openvino_tokenizers_version": "2026.4.1.0",
-    "optimum_intel_version": "2.2.0",
-    "pytorch_version": "2.14.1",
-}
+# Lock drift acknowledged while it waits on a re-export and re-pin on the NPU.
+# Empty since the 2026-12-06 re-pin (OpenVINO 2026.5.0). Re-pin with
+# scripts/update_digests.py; never add to this to make CI pass.
+_ACKNOWLEDGED_LOCK_DRIFT: dict[str, str] = {}
 
 
 def _locked_versions() -> dict[str, str]:
