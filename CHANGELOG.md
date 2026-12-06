@@ -10,6 +10,12 @@ hand-refined — the release workflow reads its notes from here, so edits stick.
 
 ## [Unreleased]
 
+## [1.11.1] - 2026-12-06
+
+### ⚙️ Dependencies
+
+- **OpenVINO 2026.5.0**, in step with vinoSpeak 1.2.0 and vinoPop. The NPU export is re-pinned to a fresh 2026.5.0 export, which decodes in the same time with the same transcript. An existing export from an older OpenVINO now reports `drift`, a warning, until it is re-exported. The first NPU load after upgrading recompiles once.
+
 ## [1.11.0] - 2026-12-05
 
 ### 🚀 Features
