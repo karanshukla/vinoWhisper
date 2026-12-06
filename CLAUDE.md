@@ -1043,6 +1043,14 @@ the NPU, about 2,000 static-pipeline decodes at 0.67s per 12s window, the
 same as 2026.3.1. `return_timestamps` and `word_timestamps` also work on it
 (see Remaining questions, 1).
 
+**2026-12-06: openvino/openvino-genai/openvino-tokenizers bumped to 2026.5.0,
+verified on the NPU**, in step with vinoSpeak and vinoPop. A fresh NPU export
+through the locked export extra (transformers 5.3.0, optimum-intel 2.2.0, torch
+2.14.1) was re-pinned, which empties `_ACKNOWLEDGED_LOCK_DRIFT`. On the Wildcat
+Lake laptop a 9.2s clip decodes in 0.52s with the static pipeline, the same
+transcript and time for the new export on 2026.5.0, the old export on 2026.5.0
+and the old export on 2026.4.1. Exports made on 2026.4.1 now report `drift`.
+
 ## NPU driver vs OpenVINO, measured 2026-09-28
 
 **There is no driver/OpenVINO version ceiling on this laptop, and the

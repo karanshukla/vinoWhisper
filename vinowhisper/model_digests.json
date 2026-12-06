@@ -5,16 +5,16 @@
     "openai/whisper-small.en/npu": {
       "model_id": "openai/whisper-small.en",
       "variant": "npu",
-      "recorded": "2026-09-12",
-      "note": "Re-pinned 2026-09-12 to the export now on the Wildcat Lake laptop, after the 2026.2.1-toolchain bytes could not be reproduced. Built through the export extra (transformers 5.3.0, openvino 2026.3.1); decodes on the NPU at 0.75s per 12s window.",
+      "recorded": "2026-12-06",
+      "note": "Re-pinned 2026-12-06 for the OpenVINO 2026.5.0 bump, from a fresh export through the locked export extra (transformers 5.3.0, optimum-intel 2.2.0, torch 2.14.1) on the Wildcat Lake laptop. Decodes a 9.2 s clip on the NPU in 0.52s, the same transcript and time as the 2026.3.1 export on 2026.4.1.",
       "toolchain": {
-        "OpenVINO Runtime": "2026.3.1-22476-759c5a6ab8c-releases/2026/3",
-        "optimum_intel_version": "2.1.0",
+        "OpenVINO Runtime": "2026.5.0-23836-f36b4c17f38-releases/2026/5",
+        "optimum_intel_version": "2.2.0",
         "optimum_version": "2.3.0",
-        "pytorch_version": "2.13.0",
+        "pytorch_version": "2.14.1",
         "transformers_version": "5.3.0",
-        "openvino_tokenizers_version": "2026.3.1.0-705-77e4637387c",
-        "openvino_version": "2026.3.1-22476-759c5a6ab8c-releases/2026/3",
+        "openvino_tokenizers_version": "2026.5.0.0-754-988c2f45876",
+        "openvino_version": "2026.5.0-23836-f36b4c17f38-releases/2026/5",
         "tokenizers_version": "0.22.2"
       },
       "known_bad": [
@@ -28,20 +28,20 @@
       "files": {
         "config.json": "c5e3c0c90ea15bcc5a533be10d249036bf916d66de456c48f9b5939870047736",
         "generation_config.json": "043d2cd7d86b017693594ec90b4446d85e8cfd36ae9a3a26af0f8ef8d708d390",
-        "openvino_decoder_model.bin": "c4c743b277a8082dfc274f22df2b49c378d19114df80a05160633495a360ef65",
-        "openvino_decoder_model.xml": "058e49dc14a221ddf8864cf93754fe709fc2e738edf7a4eae72ee138b90925c2",
-        "openvino_decoder_with_past_model.bin": "567d0c5d0539743023c01d8925ec98f049eb12ba9d7cd30b8ab948dbc89ff2ff",
-        "openvino_decoder_with_past_model.xml": "4e41b9c9cdff0a82f5ae80ac2609a9910951c7e921f74b20b08c2d1d5b0cc4cc",
-        "openvino_detokenizer.bin": "7045e2ab69c216fa4ef1d129fcce4d36bcf5583f01b823279278b52626238e0c",
-        "openvino_detokenizer.xml": "c91cee81f3e79fb26a811d08732435037545672f5ddc7c6ba1e6ea941642b0f2",
+        "openvino_decoder_model.bin": "1f145052b96acaa34e35dfc740da07c3e1958d5de26268fc65cb5d0c08b2b334",
+        "openvino_decoder_model.xml": "89466344ad278c23abb9ab21626731f626e71e275c65db0d9b6bf2a2ad8de919",
+        "openvino_decoder_with_past_model.bin": "4922f31ffc5c61b40c5fffb43d4b79694b29dff56a5eec0fdf87a2459c7c3702",
+        "openvino_decoder_with_past_model.xml": "0700206dda5cc68722f24a7575650c9c57d83e695bb4e4177b4b6d55cf67016e",
+        "openvino_detokenizer.bin": "4a1ddd56b4b48bc7637f70ecabfd0b1a646d9a70bf2b654db9bdc9e0e11f147e",
+        "openvino_detokenizer.xml": "7d6712ee68e99820175f681b2d5944a77b695b80eb5dae9e16463fd663059876",
         "openvino_encoder_model.bin": "28717c4c34590fa42bad223f02c533d22a89382f5dfb50e7800aa8551bbe93b3",
-        "openvino_encoder_model.xml": "f2fdba9a7396233684d4fc9b3d57341bb084208c7a2a04b879c8e4c5dcfc6a7e",
-        "openvino_tokenizer.bin": "8c9def49b61ff1cdd929b1c4b035e6714f69157587ada9cbb61cb15d6248ea2b",
-        "openvino_tokenizer.xml": "da75b465cb0ac31a7970d7715b18f41a8b210274e6b1b46fc926c4509628dcb7",
+        "openvino_encoder_model.xml": "7c1d9d8e074e01b047b7e1e4951219fbb1a5a56c4a1cd82d41c5a71a979770f1",
+        "openvino_tokenizer.bin": "9e13e3d48a568c005d866cbdf7da270d99dc0f72edd762f3abb5526b0f021c05",
+        "openvino_tokenizer.xml": "0844ae97f306de202d94266e661e4c1b79f39e491724ed17579ca7cca58b756c",
         "preprocessor_config.json": "ba2e601484abc80f4cded977f9a4fd4a53175b7d35c2f2511f0cfc3a32ad2499",
         "processor_config.json": "8c648fa85aafc59a07435ed751322499bd4238b819ca9200ddd2b5ba4df50e68",
         "tokenizer.json": "287537d5be89a39bd18e7e3875ad9900faa668493fb759392b8f52a492eca5db",
-        "tokenizer_config.json": "06385e2ea0c6eb9b0cd78b821968a0f8bf2f5146d51ce3b135eb2ba4a4951353"
+        "tokenizer_config.json": "af51de2179222d86e422359c65e8e1a5b6667ab9970a4284a456fa1929bdea6a"
       }
     },
     "openai/whisper-small.en/stateful": {
