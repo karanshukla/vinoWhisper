@@ -124,3 +124,107 @@ After a language switch, captions froze for 5–13s (4–5 stalls >5s per record
 Mean commit gap stayed flat (1.4s → 1.3s on recording 2), and accuracy remained within ±0.02 noise. A more aggressive 3s/5s threshold removed all long stalls on recording 1 but hurt accuracy elsewhere.
 
 **Disabled during translation:** In `--task translate` mode, the stall breaker did not improve stalls (3 → 4 on one recording) and degraded accuracy on the other (0.32 → 0.41 with the aggressive setting), because translation lag is caused by phrasing drift rather than lingering audio from the previous language.
+
+## Stitcher bugs found and fixed
+
+### The 2026-08-06 review
+
+All fixed, all verified against a stubbed pipeline. None had been caught on
+hardware because each needs a specific input to show up.
+
+1. **`UnicodeDecodeError` on any multi-byte character.** The client read the
+   response with `iter_content(chunk_size=1)` and called `.decode("utf-8")`
+   per chunk, so every multi-byte character was split into single bytes by
+   construction. Whisper emits curly quotes, em dashes, and ellipses
+   routinely. Reproduced against a real socket, then fixed with an incremental
+   decoder. This crashed the caption session outright, it did not degrade.
+2. **A one-word spurious match could reprint the entire transcript.**
+   `_new_candidate_tail` picked the furthest-reaching match block and _then_
+   checked its size, so a size-1 block near the end won the reach comparison,
+   failed the size check, and fell through to "treat everything as new." Now
+   filters blocks by size before taking the furthest reach.
+3. **A dead `pw-record` was invisible.** The read loop just ended, the buffer
+   froze, and the caption loop happily re-transcribed the same stale window
+   forever. `Recorder.check_alive()` now raises with the exit status and argv.
+4. **Busy-spin on an empty buffer.** `if samples.size == 0: continue` burned a
+   core at startup until the first audio arrived.
+5. **~38MB/s of pointless memcpy.** The buffer did
+   `np.concatenate([buf, chunk])[-cap:]` on every 100ms read, copying the full
+   1.9MB window twice per chunk, competing with the NPU for memory bandwidth.
+   Replaced with a preallocated ring buffer.
+6. **The idle watchdog could `os._exit(0)` mid-transcription.** Now tracks
+   in-flight requests.
+7. Smaller ones: unbounded growth of the confirmed-word list, a read-only
+   array handed to the pipeline from `np.frombuffer`, no request timeouts, no
+   validation of body length or window duration, and `soundfile` still listed
+   as a dependency with nothing importing it.
+
+### Bug found 2026-08-07
+
+**Punctuation flips broke the stitch anchor, same as capitalization once did.**
+`_candidate_tail` normalized case but not punctuation, and Whisper re-decodes
+the identical audio with drifting punctuation as the window boundary moves
+through a sentence ("baseball." / "baseball," / "baseball"). Each flip breaks
+the anchor mid-overlap, which is enough to fall below `_MIN_MATCH_WORDS` and
+reprint an already-shown word. Demonstrated directly: for one drifted overlap
+the old comparison returned `['baseball.', 'For', 'the', 'first', 'month,']`
+against a correct `['For', 'the', 'first', 'month,']`. Fixed with `_norm`,
+which strips punctuation for *comparison only*, never before printing. Note
+`push` commits `candidate`'s words rather than `_pending`'s: when two decodes
+agree modulo punctuation, the later saw more right-context.
+
+### Bug found 2026-09-01
+
+**A short boundary overlap below `_MIN_MATCH_WORDS` reprinted already-shown
+words, worsening cycle over cycle.** Reported from a real ~4-minute session:
+growing duplicate blocks like "do things" / "do things that make you" printed
+as separate lines. Root cause: when wording drift left only a 1-2 word
+overlap between the confirmed tail and the new decode (below the 3-word
+anchor floor), `_candidate_tail` had no internal match to fall back on and
+returned the whole cycle as "new," reprinting the words it shared with what
+was already on screen. That floor exists to avoid locking onto an unrelated
+*internal* occurrence of a common phrase (see the 2026-08-06 review), but a
+match *at the boundary* has no such ambiguity — `curr` always starts inside a
+window that overlaps what's confirmed, so a boundary match is trustworthy even
+below the floor. Fixed with `_strip_confirmed_prefix`, a word-by-word boundary
+check that runs only when the internal `SequenceMatcher` search comes back
+empty. Reproduced and verified against a stubbed stitcher, not yet re-run on
+hardware.
+
+### Bugs found 2026-09-12, from the first recorded sessions
+
+Reported as "words being duplicated" and captions that "crumble" over a
+session. No recording existed, so one was made: a harness that slides a 12s
+window over a WAV at the loop's own pacing, posting each window to the live
+server and pushing the text through the stitcher. Two sessions, both against a
+known text: 55s of espeak-ng reading `docs/` prose (now
+`tests/fixtures/espeak_12s_session.jsonl`) and ten minutes of a LibriVox
+reading of Pride and Prejudice (806 cycles). Every finding below is from
+those, and none has been seen on the user's own content yet.
+
+1. **A confirmed word re-decoded differently printed twice.** The real
+   hop is 0.7s (journal and harness agree), so the freshest confirmed word is
+   a second from the window's edge and two near-identical windows agree on it
+   while Whisper is still flipping ("Whiskers"/"Whispers"/"Whisper's" over
+   five cycles). When the decode settles on another form the anchor cannot
+   match it, the cut lands a word early, and the settled form prints as new.
+   Fixed with `_redecode_len`: confirmed words past the anchor match are
+   compared as joined strings against the head of the new text and skipped on
+   resemblance. Insertions 60 to 43 on the LibriVox session, 8 to 3 on espeak;
+   what remains is not reprints.
+2. **The 2026-09-01 boundary check only worked for the first minute.** It
+   compared `confirmed[-len(curr):]` against `curr` position for position, so
+   it matched only while the whole transcript fit in one window. The test
+   that pinned it had a two-word transcript. Now checks every overlap length.
+3. **A long stall was permanent.** Once the confirmed tail rolled out of the
+   window nothing put pending and the new text back in step, so the loop sat
+   until a spurious match and then dropped everything before it. Now
+   `_realign` lines pending up inside the new text. Forced with four-cycle
+   agreement: 75 of 141 words lost before, 28 after.
+
+Also measured and rejected: three cycles of agreement (15 fewer insertions,
+31 more dropped words, double the pending). The per-minute error rate on the
+ten-minute session is flat, and the user's own nine-minute session at 17:14
+held a steady request rate in the journal, so the NPU does not slow down
+over a session; the "crumbling" is the three bugs accumulating on a screen
+that keeps the last 160 words.
