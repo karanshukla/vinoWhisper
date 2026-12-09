@@ -16,13 +16,10 @@ via `ydotool`), pivoted 2026-08-03 to live captioning.
 **Voice typing came back 2026-09-21 as dictation in the overlay** (issue #12),
 built differently: see "Dictation" below.
 
-**Canonical design doc, read this first:**
-[wildcat-lake-linux/input/f5-voice-typing.md](https://github.com/karanshukla/wildcat-lake-linux/blob/main/input/f5-voice-typing.md)
-in the sibling `~/Development/wildcat-lake-linux` repo. That doc has the full
-rationale, the live-system facts confirmed before any code was written here,
-and the benchmark tables. This file is a working-context summary, not a
-replacement. If the two disagree, the design doc is the one kept current with
-actual investigation. Update it when things here diverge.
+This repo's `docs/` own the design and behaviour. The early investigation is in
+[wildcat-lake-linux/input/f5-voice-typing.md](https://github.com/karanshukla/wildcat-lake-linux/blob/main/input/f5-voice-typing.md):
+background only, not kept current, so where it disagrees with `docs/` or the code,
+it's out of date.
 
 ## Status
 
@@ -1024,7 +1021,7 @@ screen with real speech.
 ## Known gotchas
 
 - **NPU static-pipeline requirement, three real bugs found getting there.**
-  Full root-cause writeups in the design doc. Summary:
+  Summary:
   1. **Python 3.14 is unusable for model export.** It made `functools.partial`
      a descriptor, breaking `optimum`'s
      `NORMALIZED_CONFIG_CLASS = SomeConfig.with_args(...)` class-attribute
@@ -1266,9 +1263,6 @@ Ordered by what would most change the design.
 - Measured claims carry a date. This file and the README both previously
   asserted the opposite of the truth about the sink monitor in seven places;
   the dates are what made that recoverable.
-- Keep `wildcat-lake-linux/input/f5-voice-typing.md` in sync with real
-  decisions made here. That repo is the durable investigation record, this
-  repo is just the code.
 - `install.sh --uninstall` keeps the installer's clone unless it is clean, has no commit
   that is off every remote, and no stash (2026-11-11). The tests that run it skip as
   root, since install.sh refuses uid 0; they passed as `nobody` on 2026-11-11.
