@@ -12,8 +12,7 @@ captions to the terminal, or, optionally, draws them in a floating Wayland
 overlay (`tray/`, Rust, added 2026-09-12).
 
 Originally scoped as toggle-mode voice typing (record, transcribe, inject text
-via `ydotool`), pivoted 2026-08-03 to live captioning. The toggle-mode code is
-gone. Anything still describing `injector.py` or `toggle.py` is stale.
+via `ydotool`), pivoted 2026-08-03 to live captioning.
 **Voice typing came back 2026-09-21 as dictation in the overlay** (issue #12),
 built differently: see "Dictation" below.
 
@@ -56,9 +55,8 @@ it in Plasma's dialog, and toggling worked. Meta+H was Ghostty's
 **2026-08-13: distribution and the "other" aspects.** The tool now assumes
 less about the machine it runs on: automatic NPU>GPU>CPU selection with loud
 warnings anywhere below NPU, a PulseAudio capture fallback, a distro table
-covering eight package families, `vinowhisper-setup` (guided install,
-generated systemd units — the checked-in unit used to hardcode
-`~/Development/vinoWhisper`), `scripts/install.sh`, a test suite, and CI.
+covering eight package families, `vinowhisper-setup` (guided install),
+`scripts/install.sh`, a test suite, and CI.
 **Most of the new hardware paths have still not run on hardware.** The CPU
 and Intel GPU fallbacks and the stateful export have, as of 2026-09-12 (2.30s
 and 0.95s per 12s window). The PulseAudio backend and every non-Fedora
@@ -621,7 +619,7 @@ vinowhisper/
   ovfetch.py      optional: `ovfetch detect` -> doctor notes (platform, known-good OpenVINO range)
   distro.py       /etc/os-release -> package names and install commands, per family
   client.py       TranscriptionClient, streaming HTTP over the server's Unix socket
-  server.py       Flask on a Unix socket, socket-activated + self-idle-exit
+  server.py       Flask on a Unix socket, started by its clients, self-idle-exit
   listen.py       the server's socket: bound 0600 under the runtime dir, or a leftover unit's
   launch.py       starting the server when a client finds nobody listening, and stopping it
   sandbox.py      what /.flatpak-info says: the app id, the branch, argv for flatpak-spawn
@@ -697,8 +695,8 @@ upgrade paragraphs went to `docs/install.md`, the multilingual notes to `docs/mo
 2026-08-31, `pip install vinowhisper` works: the nightly pin was the only thing
 preventing it (see the OpenVINO gotcha below), and its removal made the whole
 dependency set resolve from PyPI. The consequence to keep in mind when writing
-any error message: **a wheel install has no `scripts/`, no `docs/`, no
-`systemd/` and no repo at all.** Seven messages named
+any error message: **a wheel install has no `scripts/`, no `docs/` and
+no repo at all.** Seven messages named
 `./scripts/convert_model.sh` and were wrong for every pip user until
 `config.export_command()` was added; `wizard.install_completion()` had already
 got this right ("completion script not found (installed from a wheel?)"), which
@@ -715,11 +713,11 @@ second directory — `config.model_dir(kind)` decides which, and
 inside the pipeline constructor. Device selection is `devices.select()`:
 NPU > GPU > CPU for "auto", an explicit `--device` is refused rather than
 downgraded, and anything below NPU carries warnings that surface in the server
-journal, `/health`, the `Ready` event, the status bar (red border + `⚠`) and
+log (`~/.local/state/vinowhisper/server.log`), `/health`, the `Ready` event, the status bar (red border + `⚠`) and
 the doctor. Since 2026-09-16 (issue #7) a device that enumerates and then
 fails in the pipeline constructor is written to `failed-devices.json` and
 skipped by "auto" until the doctor clears it or a load on it succeeds, so a
-broken driver costs one failed start rather than a systemd start-limit loop.
+broken driver costs one failed start rather than a restart loop.
 See `docs/hardware.md`.
 
 **The NPU has a userspace half that device enumeration does not test.**
@@ -758,14 +756,11 @@ The server refuses to run without `XDG_RUNTIME_DIR` (no `/tmp` fallback) and
 refuses a TCP fd from a pre-move socket unit. The GUI never talks HTTP; it
 spawns the Python commands.
 
-**Started on demand with self-idle-exit, not an always-on daemon.** Until 2026-11-14
-this was a systemd socket unit; the clients start the server now (section above), and
-the reasoning below still holds with "the first client" for "systemd". Deliberate,
-discussed explicitly with the user, worth preserving the reasoning: the socket
-unit owns the socket at boot with no process running, systemd spawns the service
-on first connection (that is when the NPU load cost happens), and the service
-self-exits after `IDLE_TIMEOUT_S` of no requests. This is the systemd-native
-equivalent of serverless scale-to-zero, and the user explicitly wanted it
+**Started on demand with self-idle-exit, not an always-on daemon.** Deliberate,
+discussed explicitly with the user, worth preserving the reasoning: nothing runs
+until the first client finds no server and starts it (`launch.ensure`; that is
+when the NPU load cost happens), and the server exits after `IDLE_TIMEOUT_S` of
+no requests. This is serverless scale-to-zero, and the user explicitly wanted it
 named as such since they come from a web-arch background. The alternative they
 initially proposed (evict to zram) does not apply: zram-backed swap is kernel
 memory-pressure driven, not idle-time driven, and ~500MB on a 16GB machine
@@ -777,107 +772,11 @@ LocalAgreement-2 needing two cycles to agree, captions trail the audio by
 roughly 2x cycle time. This is the single most important fact for reasoning
 about latency here.
 
-## Bugs found in the 2026-08-06 review
+## Stitcher bugs already fixed
 
-All fixed, all verified against a stubbed pipeline. None had been caught on
-hardware because each needs a specific input to show up.
-
-1. **`UnicodeDecodeError` on any multi-byte character.** The client read the
-   response with `iter_content(chunk_size=1)` and called `.decode("utf-8")`
-   per chunk, so every multi-byte character was split into single bytes by
-   construction. Whisper emits curly quotes, em dashes, and ellipses
-   routinely. Reproduced against a real socket, then fixed with an incremental
-   decoder. This crashed the caption session outright, it did not degrade.
-2. **A one-word spurious match could reprint the entire transcript.**
-   `_new_candidate_tail` picked the furthest-reaching match block and _then_
-   checked its size, so a size-1 block near the end won the reach comparison,
-   failed the size check, and fell through to "treat everything as new." Now
-   filters blocks by size before taking the furthest reach.
-3. **A dead `pw-record` was invisible.** The read loop just ended, the buffer
-   froze, and the caption loop happily re-transcribed the same stale window
-   forever. `Recorder.check_alive()` now raises with the exit status and argv.
-4. **Busy-spin on an empty buffer.** `if samples.size == 0: continue` burned a
-   core at startup until the first audio arrived.
-5. **~38MB/s of pointless memcpy.** The buffer did
-   `np.concatenate([buf, chunk])[-cap:]` on every 100ms read, copying the full
-   1.9MB window twice per chunk, competing with the NPU for memory bandwidth.
-   Replaced with a preallocated ring buffer.
-6. **The idle watchdog could `os._exit(0)` mid-transcription.** Now tracks
-   in-flight requests.
-7. Smaller ones: unbounded growth of the confirmed-word list, a read-only
-   array handed to the pipeline from `np.frombuffer`, no request timeouts, no
-   validation of body length or window duration, and `soundfile` still listed
-   as a dependency with nothing importing it.
-
-## Bug found 2026-08-07
-
-**Punctuation flips broke the stitch anchor, same as capitalization once did.**
-`_candidate_tail` normalized case but not punctuation, and Whisper re-decodes
-the identical audio with drifting punctuation as the window boundary moves
-through a sentence ("baseball." / "baseball," / "baseball"). Each flip breaks
-the anchor mid-overlap, which is enough to fall below `_MIN_MATCH_WORDS` and
-reprint an already-shown word. Demonstrated directly: for one drifted overlap
-the old comparison returned `['baseball.', 'For', 'the', 'first', 'month,']`
-against a correct `['For', 'the', 'first', 'month,']`. Fixed with `_norm`,
-which strips punctuation for *comparison only*, never before printing. Note
-`push` commits `candidate`'s words rather than `_pending`'s: when two decodes
-agree modulo punctuation, the later saw more right-context.
-
-## Bug found 2026-09-01
-
-**A short boundary overlap below `_MIN_MATCH_WORDS` reprinted already-shown
-words, worsening cycle over cycle.** Reported from a real ~4-minute session:
-growing duplicate blocks like "do things" / "do things that make you" printed
-as separate lines. Root cause: when wording drift left only a 1-2 word
-overlap between the confirmed tail and the new decode (below the 3-word
-anchor floor), `_candidate_tail` had no internal match to fall back on and
-returned the whole cycle as "new," reprinting the words it shared with what
-was already on screen. That floor exists to avoid locking onto an unrelated
-*internal* occurrence of a common phrase (see the 2026-08-06 review), but a
-match *at the boundary* has no such ambiguity — `curr` always starts inside a
-window that overlaps what's confirmed, so a boundary match is trustworthy even
-below the floor. Fixed with `_strip_confirmed_prefix`, a word-by-word boundary
-check that runs only when the internal `SequenceMatcher` search comes back
-empty. Reproduced and verified against a stubbed stitcher, not yet re-run on
-hardware.
-
-## Bugs found 2026-09-12, from the first recorded sessions
-
-Reported as "words being duplicated" and captions that "crumble" over a
-session. No recording existed, so one was made: a harness that slides a 12s
-window over a WAV at the loop's own pacing, posting each window to the live
-server and pushing the text through the stitcher. Two sessions, both against a
-known text: 55s of espeak-ng reading `docs/` prose (now
-`tests/fixtures/espeak_12s_session.jsonl`) and ten minutes of a LibriVox
-reading of Pride and Prejudice (806 cycles). Every finding below is from
-those, and none has been seen on the user's own content yet.
-
-1. **A confirmed word re-decoded differently printed twice.** The real
-   hop is 0.7s (journal and harness agree), so the freshest confirmed word is
-   a second from the window's edge and two near-identical windows agree on it
-   while Whisper is still flipping ("Whiskers"/"Whispers"/"Whisper's" over
-   five cycles). When the decode settles on another form the anchor cannot
-   match it, the cut lands a word early, and the settled form prints as new.
-   Fixed with `_redecode_len`: confirmed words past the anchor match are
-   compared as joined strings against the head of the new text and skipped on
-   resemblance. Insertions 60 to 43 on the LibriVox session, 8 to 3 on espeak;
-   what remains is not reprints.
-2. **The 2026-09-01 boundary check only worked for the first minute.** It
-   compared `confirmed[-len(curr):]` against `curr` position for position, so
-   it matched only while the whole transcript fit in one window. The test
-   that pinned it had a two-word transcript. Now checks every overlap length.
-3. **A long stall was permanent.** Once the confirmed tail rolled out of the
-   window nothing put pending and the new text back in step, so the loop sat
-   until a spurious match and then dropped everything before it. Now
-   `_realign` lines pending up inside the new text. Forced with four-cycle
-   agreement: 75 of 141 words lost before, 28 after.
-
-Also measured and rejected: three cycles of agreement (15 fewer insertions,
-31 more dropped words, double the pending). The per-minute error rate on the
-ten-minute session is flat, and the user's own nine-minute session at 17:14
-held a steady request rate in the journal, so the NPU does not slow down
-over a session; the "crumbling" is the three bugs accumulating on a screen
-that keeps the last 160 words.
+The 2026-08-06 to 2026-09-12 stitcher bugs, and what each fix measured, are in
+`docs/latency.md`, "Stitcher bugs found and fixed". Their characterization tests
+are what keeps them fixed.
 
 ## Fast speech, measured 2026-09-21
 
@@ -1095,9 +994,9 @@ without the laptop; the tests fake `ctypes.CDLL`.
 
 `--language en|fr|de|es|auto` and `--task transcribe|translate` on the server
 (and `vinowhisper-setup`). They default to `~/.config/vinowhisper/language.json`,
-which the tray menu (Language, Translate to English) and setup write, not to the unit;
-the tray runs `vinowhisper-server --stop` and the next client restarts it. Flags
-override the file. The tray switch has unit tests only: it has never run in a live
+which the settings window's Speech page and setup write; on `reload` the tray runs
+`vinowhisper-server --stop` and the next client restarts it. Flags override the
+file. The switch has unit tests only: it has never run in a live
 session (no NPU, and the tray needs a real Plasma/KDE one). `en` keeps
 whisper-small.en; anything else loads `openai/whisper-small` from its own
 `whisper-small-ov[-stateful]` directories. Translate is Whisper's, into English
@@ -1242,19 +1141,10 @@ screen with real speech.
   in `wildcat-lake-linux` (`face-unlock-authface/npu-openvino-backend.md`) for
   what that looked like there: hand-patched driver, missing compiler libs in
   Fedora's package.
-- **Socket-activation fd handoff: tested 2026-08-06, was broken, now fixed.**
-  `server.py` called `run_simple(..., fd=fd)`, but `werkzeug.serving.run_simple`
-  never had an `fd` kwarg at all (checked against werkzeug 3.1.8's actual
-  signature) — every socket-activated start hit `TypeError:
-  run_simple() got an unexpected keyword argument 'fd'` and systemd's
-  restart limit killed the unit (`service-start-limit-hit`). `run_simple` is
-  a thin CLI wrapper; `make_server()` is what it calls internally and does
-  accept `fd=`. Server now calls `make_server(...).serve_forever()` directly.
-  It takes an AF_UNIX fd too (werkzeug 3.1.8/3.1.9, `unix://` host plus
-  `fd=`), checked 2026-10-02 under `systemd-socket-activate` and a real user
-  socket unit, against a stubbed transcriber, not the NPU. Confirmed end to
-  end (TCP, 2026-08-06): `vinowhisper-server.socket` → cold NPU spawn on
-  first connection → `/health` → live captions.
+- **A leftover socket unit's fd goes to `make_server(..., fd=fd)`**, not
+  `run_simple`, which has no `fd` argument (werkzeug 3.1.8). It takes an
+  AF_UNIX fd too (`unix://` host plus `fd=`), checked 2026-10-02 under
+  `systemd-socket-activate`.
 
 ## Remaining questions
 
@@ -1284,8 +1174,9 @@ Ordered by what would most change the design.
    window on the Core 5 320 (stateful export, 43s to produce, 930MB), so lag
    lands near 4.6s. Xe3 iGPU 0.95s mean / 1.15-1.31s p90, loading in 2.0s warm
    and 8.0s cold. What is left is the intermittent segfault in the GPU plugin's
-   `compile_model` (2 of 15 loads): does it recur under the socket-activated
-   server, and does `Restart=on-failure` recover it cleanly (issue #7)?
+   `compile_model` (2 of 15 loads): does it recur under the on-demand server,
+   and does `failed-devices.json` plus the next client's restart recover it
+   cleanly (issue #7)?
 5. **Are the non-Fedora package names right?** Eight families in `distro.py`,
    one of them confirmed by use. Each wrong name is a one-line fix and there is
    an issue template pointed at exactly this.
@@ -1314,10 +1205,8 @@ Ordered by what would most change the design.
 
 ## Conventions
 
-- **There is a test suite now** (2026-08-13), reversing the earlier "keep this
-  test-free" convention. The reason for the reversal: the tool stopped being
-  single-machine, and CI has no NPU, no audio server and no OpenVINO. So the
-  hard rule is that constraint, not the tests — **nothing under `tests/` may
+- **CI has no NPU, no audio server and no OpenVINO**, so the hard rule is that
+  constraint: **nothing under `tests/` may
   import `openvino`**, and anything that would shell out is monkeypatched at
   the `capture` boundary. `transcriber.py` and `server.py` import OpenVINO
   lazily, so tests import them with a fake pipeline (`tests/test_server.py`,
@@ -1373,7 +1262,7 @@ Ordered by what would most change the design.
   with no such test. No module, class or function docstrings in `vinowhisper/`,
   no `//!` or item docs in `tray/src/` (user's request, 2026-09-12). Rationale,
   measurements and gotchas go in the matching `docs/` page. The
-  `characterization:` docstrings in `tests/` are the rule below.
+  `characterization:` docstrings in `tests/` are the rule above.
 - Measured claims carry a date. This file and the README both previously
   asserted the opposite of the truth about the sink monitor in seven places;
   the dates are what made that recoverable.
