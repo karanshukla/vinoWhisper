@@ -18,6 +18,12 @@ updates:
         patterns: ["vino-user-interface"]
       cargo:
         patterns: ["*"]
+    # eframe follows vino-user-interface's egui; bump them together by hand.
+    ignore:
+      - dependency-name: eframe
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
+      - dependency-name: egui_kittest
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
 
   # The tray's zbus has to stay on ksni's major (5 for ksni 0.3): ashpd 0.14
   # and zbus 6 put a second zbus in the tree and the build fails. Lift these
