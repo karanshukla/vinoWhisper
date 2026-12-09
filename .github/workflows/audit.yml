@@ -8,7 +8,10 @@ on:
   schedule:
     - cron: "17 7 * * 1" # Mondays, after the dependency canary
   workflow_dispatch:
+  # main only: a lock change on a Dependabot branch would otherwise fail its
+  # PR on advisories that have nothing to do with the bump.
   push:
+    branches: [main]
     paths:
       - "uv.lock"
       - "*/Cargo.lock"
