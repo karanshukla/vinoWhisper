@@ -2951,7 +2951,7 @@ dependencies = [
 
 [[package]]
 name = "vinowhisper-gui"
-version = "1.11.1"
+version = "1.11.2"
 dependencies = [
  "ashpd",
  "async-io",
@@ -2964,7 +2964,7 @@ dependencies = [
 
 [[package]]
 name = "vinowhisper-settings"
-version = "1.11.1"
+version = "1.11.2"
 dependencies = [
  "configparser",
  "serde",
