@@ -1,7 +1,7 @@
 use super::*;
-use eframe::egui::accesskit::Role;
-use egui_kittest::Harness;
-use egui_kittest::kittest::{NodeT, Queryable};
+use vino_ui::eframe::egui::accesskit::Role;
+use vino_ui::egui_kittest::Harness;
+use vino_ui::egui_kittest::kittest::{NodeT, Queryable};
 
 // `show` never lists, reads or spawns, and no test presses a button that runs
 // vinowhisper-session.

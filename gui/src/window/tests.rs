@@ -1,7 +1,7 @@
 use super::*;
-use eframe::egui::accesskit::{Live, Role, Toggled};
-use egui_kittest::Harness;
-use egui_kittest::kittest::{NodeT, Queryable};
+use vino_ui::eframe::egui::accesskit::{Live, Role, Toggled};
+use vino_ui::egui_kittest::Harness;
+use vino_ui::egui_kittest::kittest::{NodeT, Queryable};
 
 // `show` reads, writes and spawns nothing, and no test presses a button that runs the tray or
 // vinowhisper-cleanup.
