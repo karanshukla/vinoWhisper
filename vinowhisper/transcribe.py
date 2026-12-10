@@ -579,27 +579,24 @@ def main(argv: list[str] | None = None) -> int:
         prog="vinowhisper-transcribe",
         description="Transcribe an audio or video file into a saved session (.vwsession).",
     )
-    parser.add_argument("file", type=Path, help="any file ffmpeg or GStreamer can decode")
+    parser.add_argument("file", type=Path, help="audio or video file to transcribe")
     parser.add_argument(
         "--model",
         choices=config.MODELS,
-        help="refuse to run unless the server holds this speech model",
+        help="require the running server to use this speech model",
     )
     parser.add_argument(
-        "--language", metavar="LANGUAGE", help="refuse to run unless the server is set to this"
+        "--language", metavar="LANGUAGE", help="require the running server to use this language"
     )
-    parser.add_argument("--task", choices=config.TASKS, help="likewise, for translate")
+    parser.add_argument("--task", choices=config.TASKS, help="require the server to use this task")
     parser.add_argument(
         "-o",
         "--output",
         type=Path,
         metavar="DIR",
-        help=f"where the session is saved (default: {config.TRANSCRIPT_DIR}, where the "
-        "sessions window and summaries look)",
+        help=f"output directory (default: {config.TRANSCRIPT_DIR})",
     )
-    parser.add_argument(
-        "--json", action="store_true", help="progress as JSON lines on stdout, for the GUI"
-    )
+    parser.add_argument("--json", action="store_true", help="emit progress as JSON lines on stdout")
     parser.add_argument("--version", action="version", version=f"vinowhisper {VERSION}")
     args = parser.parse_args(argv)
 
