@@ -3,8 +3,8 @@ use std::process::ExitCode;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use eframe::egui::{self, Align, Layout, RichText};
 use vino_ui::a11y;
+use vino_ui::eframe::egui::{self, Align, Layout, RichText};
 use vino_ui::icons::Icon;
 use vino_ui::theme;
 use vino_ui::widgets::{self, Button, ChipKind, Column, Row, Tone};
@@ -231,12 +231,12 @@ fn tab_name(page: Page) -> String {
     }
 }
 
-impl eframe::App for SettingsWindow {
+impl vino_ui::eframe::App for SettingsWindow {
     fn raw_input_hook(&mut self, _ctx: &egui::Context, raw: &mut egui::RawInput) {
         vino_ui::input::faster_touchpad(raw);
     }
 
-    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+    fn on_exit(&mut self, _gl: Option<&vino_ui::eframe::glow::Context>) {
         if self.cleanup_dirty {
             self.cleanup.save();
         }
@@ -245,7 +245,7 @@ impl eframe::App for SettingsWindow {
         }
     }
 
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut vino_ui::eframe::Frame) {
         let ctx = &ui.ctx().clone();
         let focused = ctx.input(|input| input.focused);
         let regained = focused && !self.focused;
@@ -504,7 +504,7 @@ const TITLE: &str = "vinoWhisper settings";
 pub fn run(app_id: &str, page: Option<&str>) -> ExitCode {
     let page = page.and_then(Page::parse);
     let app_title_bar = vino_ui::window::app_title_bar();
-    let options = eframe::NativeOptions {
+    let options = vino_ui::eframe::NativeOptions {
         viewport: vino_ui::window::viewport(
             egui::ViewportBuilder::default()
                 .with_title(TITLE)
@@ -515,13 +515,13 @@ pub fn run(app_id: &str, page: Option<&str>) -> ExitCode {
         ),
         // A swap with vsync waits on a frame callback KWin holds back, and pings go unanswered
         // (docs/tray.md).
-        glow_options: eframe::egui_glow::GlowConfiguration {
+        glow_options: vino_ui::eframe::egui_glow::GlowConfiguration {
             vsync: false,
             ..Default::default()
         },
         ..Default::default()
     };
-    let result = eframe::run_native(
+    let result = vino_ui::eframe::run_native(
         TITLE,
         options,
         Box::new(move |cc| {

@@ -3,8 +3,8 @@ use std::process::ExitCode;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use eframe::egui::{self, Align, Color32, Layout, RichText};
 use vino_ui::a11y;
+use vino_ui::eframe::egui::{self, Align, Color32, Layout, RichText};
 use vino_ui::icons::Icon;
 use vino_ui::theme;
 use vino_ui::widgets::{self, Button, ButtonKind, ChipKind, Tone};
@@ -304,12 +304,12 @@ impl SessionsWindow {
     }
 }
 
-impl eframe::App for SessionsWindow {
+impl vino_ui::eframe::App for SessionsWindow {
     fn raw_input_hook(&mut self, _ctx: &egui::Context, raw: &mut egui::RawInput) {
         vino_ui::input::faster_touchpad(raw);
     }
 
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut vino_ui::eframe::Frame) {
         let ctx = &ui.ctx().clone();
         let focused = ctx.input(|input| input.focused);
         let regained = focused && !self.focused;
@@ -338,7 +338,7 @@ const TITLE: &str = "vinoWhisper sessions";
 pub fn run(app_id: &str, open: Option<&str>) -> ExitCode {
     let open = open.map(Target::parse);
     let app_title_bar = vino_ui::window::app_title_bar();
-    let options = eframe::NativeOptions {
+    let options = vino_ui::eframe::NativeOptions {
         viewport: vino_ui::window::viewport(
             egui::ViewportBuilder::default()
                 .with_title(TITLE)
@@ -348,13 +348,13 @@ pub fn run(app_id: &str, open: Option<&str>) -> ExitCode {
             app_title_bar,
         ),
         // See window::run: vsync stalls a window KWin considers hidden.
-        glow_options: eframe::egui_glow::GlowConfiguration {
+        glow_options: vino_ui::eframe::egui_glow::GlowConfiguration {
             vsync: false,
             ..Default::default()
         },
         ..Default::default()
     };
-    let result = eframe::run_native(
+    let result = vino_ui::eframe::run_native(
         TITLE,
         options,
         Box::new(|cc| {
