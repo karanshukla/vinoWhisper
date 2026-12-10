@@ -29,7 +29,3 @@ vino-ui = { package = "vino-user-interface", version = "0.7.0", features = ["kit
 lto = true
 codegen-units = 1
 strip = true
-
-# Temporary: vinoUserInterface#54 until vino-user-interface 0.7.0 is on crates.io.
-[patch.crates-io]
-vino-user-interface = { git = "https://github.com/karanshukla/vinoUserInterface", branch = "claude/reexport-eframe" }
