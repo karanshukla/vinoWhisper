@@ -171,8 +171,9 @@ class Wizard:
         for tool in (transcribe.FFMPEG, transcribe.GSTREAMER):
             if shutil.which(tool):
                 return Outcome(True, f"{tool} found; vinowhisper-transcribe can read files")
-        self.say("  vinowhisper-transcribe turns a recording into a saved session.")
-        self.say("  It needs ffmpeg (or GStreamer) to read anything other than 16 kHz WAV.")
+        self.say(
+            "  ffmpeg (or GStreamer) lets vinowhisper-transcribe read formats beyond 16 kHz WAV."
+        )
         command = distro.install_command(distro.MEDIA_DECODER, self.distro)
         if command is None:
             for line in distro.remediation(distro.MEDIA_DECODER, self.distro).lines():
@@ -802,56 +803,47 @@ def main(argv: list[str] | None = None) -> int:
         "-y",
         "--yes",
         action="store_true",
-        help="Answer yes to every prompt, including commands that use sudo.",
+        help="Answer yes to every prompt, including sudo commands.",
     )
     parser.add_argument(
         "-n",
         "--dry-run",
         action="store_true",
-        help="Print planned steps and commands without making any changes.",
+        help="Print planned steps and commands without making changes.",
     )
     parser.add_argument(
         "--device",
         default=None,
         metavar="NPU|GPU|CPU|auto",
-        help="Device to configure. Determines which model export is needed and saves the choice "
-        f"to {config.SERVER_FILE}; omitting it keeps the saved setting "
-        f"(default {config.DEFAULT_DEVICE}).",
+        help=f"Inference device (default: {config.DEFAULT_DEVICE}). Saved to {config.SERVER_FILE}.",
     )
     parser.add_argument(
         "--language",
         default=None,
         metavar="LANGUAGE",
-        help="Spoken language. With Whisper, 'en' (default) uses the English-only model; other "
-        f"values set up multilingual whisper-small. Saved to {config.LANGUAGE_FILE}, "
-        "which the server and tray read; omitting it keeps the saved setting.",
+        help=f"Spoken language (default: en). Saved to {config.LANGUAGE_FILE}.",
     )
     parser.add_argument(
         "--task",
         default=None,
         choices=config.TASKS,
-        help="'translate' captions foreign speech in English (requires a spoken language or 'auto').",
+        help="Task: transcribe, or translate foreign speech into English.",
     )
     parser.add_argument(
         "--model",
         default=None,
         choices=config.MODELS,
-        help=f"Speech model (default {config.DEFAULT_MODEL}). {config.CANARY_MODEL} supports 25 "
-        "European languages and translates into English (with 'auto' for translation); setup "
-        f"downloads its prebuilt export and saves the choice in {config.LANGUAGE_FILE}.",
+        help=f"Speech model (default: {config.DEFAULT_MODEL}). Saved to {config.LANGUAGE_FILE}.",
     )
     parser.add_argument(
         "--gui",
         action="store_true",
-        help="Install only the optional desktop overlay and tray (vinowhisper-tray) and settings "
-        "window (vinowhisper-gui), using SHA-256 verified release binaries or a local cargo build "
-        "from a checkout.",
+        help="Install only the desktop overlay (vinowhisper-tray) and settings window (vinowhisper-gui).",
     )
     parser.add_argument(
         "--ovfetch",
         action="store_true",
-        help="Install only ovfetch (SHA-256 verified release binary) to add Intel per-platform "
-        "NPU driver data to vinowhisper-doctor.",
+        help="Install only ovfetch for Intel NPU driver diagnostics.",
     )
     parser.add_argument("--version", action="version", version=f"vinowhisper {VERSION}")
     args = parser.parse_args(argv)

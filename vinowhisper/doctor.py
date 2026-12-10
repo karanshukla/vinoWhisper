@@ -588,18 +588,18 @@ def _print_human(results: list[Result]) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Check everything vinoWhisper needs from the system.",
+        description="Check system prerequisites for vinoWhisper.",
         epilog="Exit codes: 0 all good, 1 at least one check failed.",
     )
     parser.add_argument(
         "--json",
         action="store_true",
-        help="Machine-readable output, for pasting into a bug report.",
+        help="Machine-readable JSON output for bug reports.",
     )
     parser.add_argument(
         "--no-probe",
         action="store_true",
-        help=f"Skip the {_PROBE_S:.0f}s-per-target live level capture.",
+        help="Skip the live level capture probe.",
     )
     parser.add_argument("--version", action="version", version=f"vinowhisper {VERSION}")
     args = parser.parse_args(argv)
@@ -609,7 +609,7 @@ def main(argv: list[str] | None = None) -> int:
         style.emit()
         if not args.no_probe:
             style.emit(
-                (f"probing input levels for {_PROBE_S:.0f}s per target...", style.MUTED),
+                ("probing input levels...", style.MUTED),
                 end="\n\n",
                 stderr=True,
             )

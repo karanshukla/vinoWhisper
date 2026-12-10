@@ -317,43 +317,30 @@ def _parser() -> argparse.ArgumentParser:
         "--device",
         default=None,
         metavar="NPU|GPU|CPU|auto",
-        help=f"OpenVINO device to load the model on, overriding {config.SERVER_FILE} "
-        "(vinowhisper-setup --device writes it). 'auto' (the default) walks "
-        f"{'>'.join(devices.PREFERENCE)} and warns when it lands below NPU; an "
-        "explicit device is refused rather than downgraded if it is unavailable.",
+        help=f"OpenVINO device to use, overriding {config.SERVER_FILE} (default: auto).",
     )
     parser.add_argument(
         "--language",
         default=None,
         metavar="LANGUAGE",
-        help=f"Spoken language, overriding {config.LANGUAGE_FILE} (default en). With Whisper, "
-        f"{'|'.join(config.languages(config.WHISPER_MODEL))}: 'en' loads the English-only model; any other "
-        "value loads the multilingual whisper-small, which has to be exported first "
-        "(vinowhisper-setup --language ...). 'auto' detects per window and can flip "
-        "mid-caption, so name the language when you know it.",
+        help=f"Spoken language, overriding {config.LANGUAGE_FILE} (default: en).",
     )
     parser.add_argument(
         "--task",
         default=None,
         choices=config.TASKS,
-        help="Overrides the task in the language file. 'translate' captions foreign speech in English. It is Whisper's own "
-        "translate task, so it needs a spoken language or 'auto', and cannot go "
-        "into any other language.",
+        help="Task: transcribe, or translate foreign speech into English.",
     )
     parser.add_argument(
         "--model",
         default=None,
         choices=config.MODELS,
-        help=f"Speech model, overriding {config.LANGUAGE_FILE} (default {config.DEFAULT_MODEL}). "
-        f"{config.CANARY_MODEL} takes any of {len(config.CANARY_LANGUAGES)} languages by "
-        "code (no auto) and translates them into English; it needs its own export.",
+        help=f"Speech model, overriding {config.LANGUAGE_FILE} (default: {config.DEFAULT_MODEL}).",
     )
     parser.add_argument(
         "--stop",
         action="store_true",
-        help="Stop the running server and exit: the next caption, dictation or import "
-        "starts it again, on the settings as they are then. Also removes the systemd units "
-        "earlier versions installed, which nothing needs now.",
+        help="Stop the running server and exit.",
     )
     parser.add_argument("--version", action="version", version=f"vinowhisper {VERSION}")
     return parser

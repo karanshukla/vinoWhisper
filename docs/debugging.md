@@ -1,29 +1,30 @@
 # Debugging
 
-vinoWhisper includes recording, offline replay, and environment diagnostic tools so stitcher bugs, window-size tradeoffs, and audio issues can be investigated without reproducing live playback.
+vinoWhisper provides session recording, offline replay, and system diagnostics so stitcher issues, window sizing, and audio problems can be debugged without live playback.
 
 ## Recording and offline replay
 
-Passing `--record DIR` to `vinowhisper-caption` writes two files (~2 MB per minute):
+Passing `--record DIR` to `vinowhisper-caption` writes two files:
 
-- `audio.wav`: 16 kHz mono 16-bit integer PCM (can be opened directly in Audacity). The Python `wave` module writes integer PCM, which still provides roughly 65 amplitude steps around the ~0.002 RMS silence floor.
-- `events.jsonl`: one JSON object per cycle containing all `--debug` metrics and the raw pre-stitch transcript. Each event is flushed immediately, so interrupting a session with `Ctrl+C` leaves a complete log.
+- `audio.wav`: 16 kHz mono 16-bit PCM audio.
+- `events.jsonl`: one JSON event per cycle with `--debug` metrics and the raw pre-stitch transcript, flushed immediately.
 
-Replay tools turn a recorded session into a reproducible test fixture:
+Replay commands:
 
-- `vinowhisper-replay DIR --restitch`: feeds recorded transcripts back through the stitcher without an NPU, server, or audio stack. Because model outputs are frozen, any output diff isolates stitcher changes and points to the first divergence.
-- `vinowhisper-replay DIR --sweep 8,12,16,20`: requires the NPU and re-slices the recorded audio at a fixed hop so different window sizes are compared on identical audio.
+- `vinowhisper-replay DIR --restitch`: feeds recorded transcripts back through the stitcher without an NPU, server, or audio stack.
+- `vinowhisper-replay DIR --sweep 8,12,16,20`: re-slices recorded audio against the running server to compare window sizes.
 
-`tests/fixtures/espeak_12s_session.jsonl` contains 77 real NPU decodes of a 12s sliding window over `espeak-ng` reading `espeak_12s_session.txt` at live loop pacing (recorded 2026-09-12). `test_a_real_session_prints_no_phrase_twice` restitches this fixture to catch regressions against real model drift. To build a longer fixture, slice the trailing 12s from a 16 kHz WAV at the current position, send it to the running server, pass the output through `Stitcher`, write a `Cycle` event, and advance the position by the measured decode time.
+`tests/fixtures/espeak_12s_session.jsonl` holds recorded NPU decodes used by `test_a_real_session_prints_no_phrase_twice` to guard against stitcher regressions.
 
 ## Environment diagnostics (`vinowhisper-doctor`)
 
-`vinowhisper-doctor` checks local runtime prerequisites in one pass:
+`vinowhisper-doctor` checks:
 
-- OpenVINO device enumeration and selected device
-- Model export compatibility with the selected device and digest verification
-- Transcription server reachability
+- OpenVINO devices and selected device
+- Model export compatibility and digest verification
+- Server reachability
 - Audio capture backend, default sink, mute state, and `monitor.channel-volumes`
-- A 2-second live level probe on the default sink monitor and each playing application stream
+- Live input levels on the default sink monitor and playing apps (`--no-probe` skips this)
 
-To verify mute behavior on your system, run `vinowhisper-doctor` once while audio is playing normally and once with system audio muted. If the sink monitor drops to silence while an application stream stays audible, the doctor reports that directly.
+To test mute behavior, run `vinowhisper-doctor` once while audio plays normally and once muted. If the sink monitor drops to silence while an app stream stays audible, the doctor reports it.
+

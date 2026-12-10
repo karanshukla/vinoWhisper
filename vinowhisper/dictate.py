@@ -932,15 +932,13 @@ class _JsonLines:
 
 def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="One-utterance dictation from the microphone, driven over stdin. "
-        "This is what vinowhisper-tray runs for its dictation key; it types nothing itself."
+        description="Single-utterance microphone dictation driven over stdin (used by vinowhisper-tray)."
     )
     parser.add_argument(
         "--json",
         action="store_true",
         required=True,
-        help="One JSON object per event on stdout. Commands, one per line on stdin: "
-        "start, hands-free (a tap latched it: stop after silence), stop (and transcribe), cancel.",
+        help="Emit JSON events on stdout and read start, hands-free, stop, or cancel on stdin.",
     )
     parser.add_argument("--version", action="version", version=f"vinowhisper {VERSION}")
     return parser.parse_args(argv)
