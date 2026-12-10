@@ -10,6 +10,16 @@ hand-refined — the release workflow reads its notes from here, so edits stick.
 
 ## [Unreleased]
 
+## [1.11.2] - 2026-12-10
+
+### 🎨 Changed
+
+- **Shorter, plainer CLI help and settings wording.**
+
+### ⚙️ Dependencies
+
+- **egui 0.38, through vino-user-interface 0.7.0.** The settings and Sessions windows take eframe from vino-user-interface, so egui moves with it.
+
 ## [1.11.1] - 2026-12-06
 
 ### ⚙️ Dependencies
