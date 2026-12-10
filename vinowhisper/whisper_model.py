@@ -106,10 +106,7 @@ def main(argv: list[str] | None = None) -> int:
 
     parser = argparse.ArgumentParser(
         prog="vinowhisper-whisper",
-        description="The Whisper exports vinowhisper-setup built, and their source download. "
-        "Each command prints JSON lines. delete removes them all and stops the server if it "
-        "runs Whisper: captions and dictation stay off until vinowhisper-setup exports it again. "
-        "delete-source removes only the download the export was built from.",
+        description="Inspect or delete exported Whisper models and source files (JSON lines).",
     )
     parser.add_argument("what", choices=("model",))
     parser.add_argument("action", choices=("status", "delete", "delete-source"))

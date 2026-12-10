@@ -520,34 +520,30 @@ def _parse_args() -> argparse.Namespace:
         "--source",
         choices=["output", "mic", BOTH],
         default=config.DEFAULT_SOURCE,
-        help="'output' captions system audio (default), 'mic' captions your voice, "
-        "'both' captions each as its own lane (you / them), for calls.",
+        help="'output' for system audio (default), 'mic' for microphone, "
+        "'both' for two-lane call captions.",
     )
     parser.add_argument(
         "--target",
-        help="PipeWire node to capture, overriding the default sink. Use "
-        "--list-targets to find an application's own playback stream, which "
-        "stays audible to the capture even when the system is muted.",
+        help="PipeWire node to capture instead of the default sink (see --list-targets).",
     )
     parser.add_argument(
         "--list-targets",
         action="store_true",
-        help="List applications currently playing audio, then exit.",
+        help="List playing audio streams and exit.",
     )
     parser.add_argument(
         "--window",
         type=float,
         default=config.WINDOW_S,
         metavar="SECONDS",
-        help=f"Seconds of audio per transcription cycle (default {config.WINDOW_S}). "
-        "Smaller is lower latency and less context; larger is the reverse.",
+        help=f"Seconds of audio per transcription cycle (default: {config.WINDOW_S}).",
     )
     parser.add_argument(
         "--record",
         type=Path,
         metavar="DIR",
-        help="Save the session (audio.wav + events.jsonl) for replay with "
-        "vinowhisper-replay. Costs ~2MB per minute.",
+        help="Save audio and events to DIR for replay with vinowhisper-replay.",
     )
     parser.add_argument(
         "--transcript",
@@ -555,47 +551,38 @@ def _parse_args() -> argparse.Namespace:
         type=Path,
         const=config.TRANSCRIPT_DIR,
         metavar="PATH",
-        help="Also write the confirmed words to a text file, with a [MM:SS] stamp "
-        "per paragraph. A directory gets a new file per session; a file is "
-        f"appended to. Default {config.TRANSCRIPT_DIR}. Private (0600), and "
-        "nothing is written until the first word.",
+        help=f"Save confirmed words to a file or directory (default: {config.TRANSCRIPT_DIR}).",
     )
     parser.add_argument(
         "--plain",
         action="store_true",
-        help="Plain stdout instead of the status bar. Implied when stdout is "
-        "not a terminal, so piping to a file still works.",
+        help="Plain stdout without the status bar (implied when piped).",
     )
     parser.add_argument(
         "--debug",
         action="store_true",
-        help="Per-cycle timing, levels and raw transcript to stderr, to tell "
-        "apart Whisper re-decoding the same audio differently, a slow cycle, "
-        "and a bug in the stitching. Implies --plain.",
+        help="Print per-cycle timings, levels, and raw transcripts to stderr. Implies --plain.",
     )
     parser.add_argument(
         "--json",
         action="store_true",
-        help="One JSON object per event on stdout instead of text: what "
-        "vinowhisper-tray reads. Human-readable messages stay on stderr.",
+        help="Emit one JSON event per line on stdout (used by vinowhisper-tray).",
     )
     parser.add_argument(
         "--no-speech-gate",
         action="store_true",
-        help="Decode every sound above the silence level, not only what the speech "
-        "detector hears as someone talking. Mumbling and noise then get captioned too.",
+        help="Disable Silero VAD gating and decode all audio above the silence threshold.",
     )
     parser.add_argument(
         "--echo-cancel",
         choices=list(echo_policy.MODES),
         default=echo_policy.AUTO,
-        help="With --source both: take their voice out of the mic lane. 'auto' (default) "
-        "does it on speakers and not on Bluetooth, USB or headphone outputs.",
+        help="Echo cancellation for --source both (default: auto, enabled on speakers only).",
     )
     parser.add_argument(
         "--echo-status",
         action="store_true",
-        help="Print what --echo-cancel auto would do on the current output, as JSON, then exit.",
+        help="Print the --echo-cancel auto decision as JSON and exit.",
     )
     parser.add_argument("--version", action="version", version=f"vinowhisper {VERSION}")
     return parser.parse_args()
@@ -659,8 +646,7 @@ def main() -> int:
         return 2
 
     print(
-        "[vinowhisper] waiting for the transcription server "
-        "(NPU model load on a cold start takes ~10-30s)...",
+        "[vinowhisper] waiting for the transcription server (cold start may take a moment)...",
         file=sys.stderr,
     )
 

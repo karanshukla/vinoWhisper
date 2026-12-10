@@ -216,13 +216,10 @@ def main(argv: list[str] | None = None) -> int:
 
     parser = argparse.ArgumentParser(
         prog="vinowhisper-flatpak-update",
-        description="The Flatpak's Update button: download a release's bundle and its "
-        ".sha256, refuse the bundle unless they match, have the host's flatpak install it "
-        "where this build is installed, and restart the server and the tray on it. A "
-        "release install updates with vinowhisper-upgrade instead.",
+        description="Download, verify, and install a Flatpak release bundle, then restart the server and tray.",
     )
     parser.add_argument(
-        "tag", nargs="?", help="The release, e.g. v1.8.0. Default: $VINO_UPDATE_TAG."
+        "tag", nargs="?", help="Release tag (e.g. v1.8.0). Default: $VINO_UPDATE_TAG."
     )
     args = parser.parse_args(sys.argv[1:] if argv is None else argv)
     try:

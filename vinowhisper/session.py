@@ -298,54 +298,48 @@ def _kick(paths: list[Path] | None = None) -> str | None:
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="vinowhisper-session",
-        description="Saved caption sessions (.vwsession bundles) and their summaries.",
+        description="Manage saved caption sessions (.vwsession bundles) and summaries.",
     )
     commands = parser.add_subparsers(dest="command", required=True)
-    listing = commands.add_parser("list", help="every saved session, newest first")
-    listing.add_argument(
-        "--json", action="store_true", help="one JSON object for the settings window"
-    )
+    listing = commands.add_parser("list", help="list saved sessions, newest first")
+    listing.add_argument("--json", action="store_true", help="output JSON")
     show = commands.add_parser("show", help="print a session's transcript or summary")
     show.add_argument("bundle", type=_bundle_arg)
     show.add_argument(
         "--part", choices=("transcript", "summary", "attestation"), default="transcript"
     )
-    export = commands.add_parser(
-        "export", help="write the transcript or summary to a file outside the bundle"
-    )
+    export = commands.add_parser("export", help="export a transcript or summary to a file")
     export.add_argument("bundle", type=_bundle_arg)
     export.add_argument("--part", choices=session_export.PARTS, default="both")
     export.add_argument(
         "--format",
         choices=session_export.FORMATS,
-        help="default: from the output's extension, else md",
+        help="output format (default: inferred from -o, else md)",
     )
     export.add_argument(
         "-o",
         "--output",
         type=Path,
-        help="a file, or a directory to name it in (default: $XDG_DOCUMENTS_DIR/vinoWhisper/)",
+        help="output file or directory (default: $XDG_DOCUMENTS_DIR/vinoWhisper/)",
     )
-    export.add_argument("--force", action="store_true", help="replace an existing file")
+    export.add_argument("--force", action="store_true", help="overwrite an existing file")
     export.add_argument(
         "--reuse",
         action="store_true",
-        help="into a directory: keep this session's earlier export, even if it was edited",
+        help="reuse this session's existing export in a directory",
     )
-    export.add_argument("--json", action="store_true", help="one JSON object for the GUI")
+    export.add_argument("--json", action="store_true", help="output JSON")
     export.add_argument(
-        "--print-path", action="store_true", help="print the path it would write, write nothing"
+        "--print-path", action="store_true", help="print the destination path without writing"
     )
     for name, text in (
-        ("summarise", "summarise (again) in the background, now"),
-        ("delete-summary", "remove the summary and don't make it again"),
-        ("delete", "delete the whole session"),
-        ("verify", "check each file against the attestation's sha256"),
+        ("summarise", "queue session(s) for background summarisation"),
+        ("delete-summary", "remove summary and skip auto-summarisation"),
+        ("delete", "delete session bundle(s)"),
+        ("verify", "verify bundle files against attestation hashes"),
     ):
         commands.add_parser(name, help=text).add_argument("bundles", type=_bundle_arg, nargs="+")
-    commands.add_parser(
-        "backfill", help="bundle transcripts saved before summaries, and summarise them"
-    )
+    commands.add_parser("backfill", help="bundle older plain-text transcripts and summarise them")
     return parser
 
 
