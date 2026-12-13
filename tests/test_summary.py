@@ -531,3 +531,13 @@ def test_a_session_deleted_while_queued_is_skipped_not_failed(tmp_path):
     worker.run()
     assert worker.error is None
     assert summary.load_state(tmp_path / "state.json")["failures"] == {}
+
+
+def test_clear_progress_removes_the_progress_file(tmp_path):
+    path = _bundle(tmp_path)
+    worker = _summariser(tmp_path, FakeModel())
+    worker._progress_path = tmp_path / "vinowhisper" / "summarising.json"
+    worker._publish(path)
+    assert summary.progress(runtime_dir=str(tmp_path))["current"] == str(path)
+    worker.clear_progress()
+    assert summary.progress(runtime_dir=str(tmp_path)) == {"current": None, "queued": []}

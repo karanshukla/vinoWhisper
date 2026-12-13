@@ -183,11 +183,14 @@ class FakeServer:
 
 
 class FakeThread:
+    targets: list[object] = []
+
     def __init__(self, **kwargs):
-        assert kwargs["target"] is server._idle_watchdog
+        assert kwargs["target"] in (server._idle_watchdog, server._sleep_watcher)
+        self.target = kwargs["target"]
 
     def start(self):
-        pass
+        FakeThread.targets.append(self.target)
 
 
 class Loader:
@@ -292,6 +295,9 @@ class FakeCleaner:
 
     def unload_if_idle(self, idle_s):
         return False
+
+    def stalled_for(self):
+        return None
 
 
 @pytest.fixture
@@ -521,3 +527,110 @@ def test_a_cleanup_budget_is_capped_at_the_ceiling_and_kept_under_it():
 @pytest.mark.parametrize("asked", [None, 0, -1, True, "3"])
 def test_a_budget_that_is_not_a_positive_number_is_the_ceiling(asked):
     assert server.cleanup_budget_s(asked) == server.config.CLEANUP_MAX_BUDGET_S
+
+
+def test_the_watchdog_exits_when_cleanup_model_stalls(monkeypatch, capsys):
+    stalled_cleaner = FakeCleaner()
+    stalled_cleaner.stalled_for = lambda: config.CLEANUP_STALL_S  # type: ignore[method-assign]
+    monkeypatch.setattr(server, "cleaner", stalled_cleaner)
+    cleared = []
+    monkeypatch.setattr(server.summariser, "clear_progress", lambda: cleared.append(True))
+    monkeypatch.setattr(server, "_in_flight", 1)
+    monkeypatch.setattr(server.time, "sleep", lambda _s: None)
+    codes = []
+
+    def exit_(code):
+        codes.append(code)
+        raise Exited
+
+    monkeypatch.setattr(server.os, "_exit", exit_)
+    with pytest.raises(Exited):
+        server._idle_watchdog(60)
+    assert codes == [1]
+    assert cleared == [True]
+    assert "no token" in capsys.readouterr().err
+
+
+def test_the_watchdog_waits_while_stall_is_under_the_limit(monkeypatch):
+    slow_cleaner = FakeCleaner()
+    slow_cleaner.stalled_for = lambda: config.CLEANUP_STALL_S - 1  # type: ignore[method-assign]
+    monkeypatch.setattr(server, "cleaner", slow_cleaner)
+    assert not run_watchdog(monkeypatch, idle_for=0, in_flight=1)
+
+
+@pytest.mark.parametrize(
+    ("line", "expected"),
+    [
+        ("/org/freedesktop/login1: org.freedesktop.login1.Manager.PrepareForSleep (true,)\n", True),
+        (
+            "/org/freedesktop/login1: org.freedesktop.login1.Manager.PrepareForSleep (false,)\n",
+            False,
+        ),
+        (
+            "/org/freedesktop/login1: org.freedesktop.login1.Manager.SessionNew ('1', objectpath '/x')\n",
+            None,
+        ),
+        ("Monitoring signals on object /org/freedesktop/login1\n", None),
+    ],
+)
+def test_parse_prepare_for_sleep_reads_logind_booleans(line, expected):
+    assert server.parse_prepare_for_sleep(line) is expected
+
+
+def test_sleep_watcher_pauses_summaries_and_resumes_on_wake(monkeypatch):
+    monkeypatch.setattr(server, "_sleeping", False)
+    monkeypatch.setattr(server, "_npu_in_flight", 0)
+    monkeypatch.setattr(server, "_last_npu_use_at", 0.0)
+    monkeypatch.setattr(server.time, "monotonic", lambda: 1000.0)
+    monkeypatch.setattr(server, "_sleep_monitor_argv", lambda: ["gdbus"])
+    monkeypatch.setattr(server, "_pdeathsig_preexec", lambda: None)
+    observed: list[bool] = []
+
+    class FakeProcess:
+        def __init__(self, lines):
+            self.stdout = self._iter(lines)
+
+        def _iter(self, lines):
+            for line in lines:
+                yield line
+                observed.append(server.npu_busy())
+
+        def terminate(self):
+            pass
+
+        def wait(self, timeout=None):
+            return 0
+
+    lines = [
+        "Monitoring signals on object /org/freedesktop/login1\n",
+        "/org/freedesktop/login1: org.freedesktop.login1.Manager.PrepareForSleep (true,)\n",
+        "/org/freedesktop/login1: org.freedesktop.login1.Manager.PrepareForSleep (false,)\n",
+    ]
+    monkeypatch.setattr(server.subprocess, "Popen", lambda *a, **k: FakeProcess(lines))
+    server._sleep_watcher()
+    assert observed == [False, True, False]
+    assert not server.npu_busy()
+
+
+def test_sleep_watcher_resumes_summaries_if_monitor_exits(monkeypatch):
+    monkeypatch.setattr(server, "_sleeping", False)
+    monkeypatch.setattr(server, "_npu_in_flight", 0)
+    monkeypatch.setattr(server, "_last_npu_use_at", 0.0)
+    monkeypatch.setattr(server.time, "monotonic", lambda: 1000.0)
+    monkeypatch.setattr(server, "_sleep_monitor_argv", lambda: ["gdbus"])
+    monkeypatch.setattr(server, "_pdeathsig_preexec", lambda: None)
+
+    class DyingProcess:
+        stdout = iter(
+            ["/org/freedesktop/login1: org.freedesktop.login1.Manager.PrepareForSleep (true,)\n"]
+        )
+
+        def terminate(self):
+            pass
+
+        def wait(self, timeout=None):
+            return 1
+
+    monkeypatch.setattr(server.subprocess, "Popen", lambda *a, **k: DyingProcess())
+    server._sleep_watcher()
+    assert not server.npu_busy()

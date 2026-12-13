@@ -310,6 +310,8 @@ IDLE_TIMEOUT_S = 5 * 60
 CLEANUP_IDLE_UNLOAD_S = 5 * 60
 # (pinned by `test_server.py::test_no_request_can_hold_the_model_past_the_servers_ceiling`)
 CLEANUP_MAX_BUDGET_S = 10.0
+# An NPU generate() call can hang in InferRequest::wait() with no tokens (e.g. across suspend).
+CLEANUP_STALL_S = 90.0
 IDLE_CHECK_INTERVAL_S = 30.0
 
 

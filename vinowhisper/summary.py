@@ -507,6 +507,11 @@ class Summariser:
                     {"current": str(current) if current else None, "queued": queued},
                 )
 
+    def clear_progress(self) -> None:
+        if self._progress_path is not None:
+            with contextlib.suppress(OSError):
+                self._progress_path.unlink(missing_ok=True)
+
     def kick(self, paths: list[Path] | None = None) -> None:
         with self._lock:
             for path in paths or []:

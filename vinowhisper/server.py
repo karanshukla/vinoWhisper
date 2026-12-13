@@ -1,18 +1,20 @@
 import argparse
 import contextlib
 import os
+import shutil
 import socket
+import subprocess
 import sys
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import numpy as np
 from flask import Flask, Response, jsonify, request, stream_with_context
 from werkzeug.serving import make_server
 
-from . import audio, bundle, cleanup, config, devices, failures, listen, llm, summary
+from . import audio, bundle, cleanup, config, devices, failures, listen, llm, sandbox, summary
 from .canary import CanaryTranscriber
 from .client import (
     BACKGROUND,
@@ -38,6 +40,8 @@ _in_flight = 0
 # Captions and dictation only: what a background summary gives way to.
 _last_npu_use_at = 0.0
 _npu_in_flight = 0
+# System suspend (logind PrepareForSleep): summaries pause so NPU work is not sent into s2idle.
+_sleeping = False
 # Captions and dictation decoding right now: what a file's piece waits behind.
 _live_in_flight = 0
 _last_live_at = float("-inf")
@@ -57,9 +61,17 @@ def _mark_npu_use(delta: int = 0) -> None:
         _npu_in_flight += delta
 
 
+def _set_sleeping(sleeping: bool) -> None:
+    global _sleeping
+    with _activity_lock:
+        _sleeping = sleeping
+
+
 def npu_busy() -> bool:
     with _activity_lock:
-        return _npu_in_flight > 0 or time.monotonic() - _last_npu_use_at < summary.QUIET_S
+        return (
+            _sleeping or _npu_in_flight > 0 or time.monotonic() - _last_npu_use_at < summary.QUIET_S
+        )
 
 
 summariser = summary.Summariser(cleaner, npu_busy)
@@ -274,9 +286,90 @@ def _track_in_flight(stream: Iterator[str], npu: bool = False, live: bool = True
             _mark_live(-1)
 
 
+_PREPARE_FOR_SLEEP = "org.freedesktop.login1.Manager.PrepareForSleep"
+
+
+def parse_prepare_for_sleep(line: str) -> bool | None:
+    if _PREPARE_FOR_SLEEP not in line:
+        return None
+    tail = line.partition(_PREPARE_FOR_SLEEP)[2].strip()
+    if tail == "(true,)":
+        return True
+    if tail == "(false,)":
+        return False
+    return None
+
+
+def _sleep_monitor_argv() -> list[str] | None:
+    argv = [
+        "gdbus",
+        "monitor",
+        "--system",
+        "--dest",
+        "org.freedesktop.login1",
+        "--object-path",
+        "/org/freedesktop/login1",
+    ]
+    if sandbox.flatpak_id() is not None:
+        return sandbox.host_argv(argv)
+    if shutil.which("gdbus") is None:
+        return None
+    return argv
+
+
+def _pdeathsig_preexec() -> Callable[[], None] | None:
+    import ctypes
+    import signal
+
+    try:
+        prctl = ctypes.CDLL(None, use_errno=True).prctl
+    except (OSError, AttributeError):
+        return None
+    sig = int(signal.SIGTERM)
+    # PR_SET_PDEATHSIG: fires when the spawning thread exits, so _sleep_watcher spawns it.
+    return lambda: prctl(1, sig)
+
+
+def _sleep_watcher() -> None:
+    argv = _sleep_monitor_argv()
+    if argv is None:
+        return
+    try:
+        process = subprocess.Popen(
+            argv,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            preexec_fn=_pdeathsig_preexec(),
+        )
+    except OSError:
+        return
+    try:
+        if process.stdout is not None:
+            for line in process.stdout:
+                sleeping = parse_prepare_for_sleep(line)
+                if sleeping is not None:
+                    _set_sleeping(sleeping)
+    finally:
+        _set_sleeping(False)
+        with contextlib.suppress(OSError):
+            process.terminate()
+        with contextlib.suppress(OSError, subprocess.SubprocessError):
+            process.wait(timeout=2)
+
+
 def _idle_watchdog(timeout_s: float) -> None:
     while True:
         time.sleep(config.IDLE_CHECK_INTERVAL_S)
+        stalled = cleaner.stalled_for()
+        if stalled is not None and stalled >= config.CLEANUP_STALL_S:
+            _say(
+                f"cleanup model produced no token for {stalled:.0f}s; "
+                "exiting so the NPU releases it"
+            )
+            summariser.clear_progress()
+            os._exit(1)
         with _activity_lock:
             idle_for = time.monotonic() - _last_request_at
             busy = _in_flight > 0 or summariser.active
@@ -401,6 +494,11 @@ def _serve(sock: socket.socket) -> None:
         target=_idle_watchdog,
         args=(config.IDLE_TIMEOUT_S,),
         name="idle-watchdog",
+        daemon=True,
+    ).start()
+    threading.Thread(
+        target=_sleep_watcher,
+        name="sleep-watcher",
         daemon=True,
     ).start()
     # make_server, not run_simple (which has no fd=); threaded so /health answers mid-decode.

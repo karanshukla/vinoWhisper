@@ -180,10 +180,17 @@ class CleanupModel:
         self._lock = threading.Lock()
         self._loading = threading.Lock()
         self._last_used = clock()
+        self._last_progress_at: float | None = None
 
     @property
     def loaded(self) -> bool:
         return self._pipe is not None
+
+    def stalled_for(self) -> float | None:
+        last = self._last_progress_at
+        if last is None:
+            return None
+        return max(0.0, self._clock() - last)
 
     def describe(self) -> dict:
         return {
@@ -292,7 +299,11 @@ class CleanupModel:
         late = threading.Event()
         yielded = threading.Event()
 
+        if cancel is not None and cancel():
+            raise Preempted("the NPU was wanted for captions or dictation")
+
         def streamer(_piece: str) -> object:
+            self._last_progress_at = self._clock()
             # The caller has already typed the raw text by then; stop holding the lock.
             if deadline is not None and self._clock() > deadline:
                 late.set()
@@ -303,7 +314,11 @@ class CleanupModel:
                 return ov_genai.StreamingStatus.CANCEL
             return ov_genai.StreamingStatus.RUNNING
 
-        answer = str(pipe.generate(prompt, generation_config=settings, streamer=streamer))  # type: ignore[attr-defined]
+        self._last_progress_at = self._clock()
+        try:
+            answer = str(pipe.generate(prompt, generation_config=settings, streamer=streamer))  # type: ignore[attr-defined]
+        finally:
+            self._last_progress_at = None
         if late.is_set():
             raise TimeoutError("past the time limit")
         if yielded.is_set():
