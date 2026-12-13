@@ -363,3 +363,55 @@ def test_load_refuses_a_model_that_no_longer_matches_its_pins(monkeypatch, tmp_p
     monkeypatch.setattr(llm.CleanupModel, "_build", lambda self, device: pytest.fail("loaded"))
     with pytest.raises(llm.ModelMissing, match="openvino_model.bin"):
         llm.CleanupModel(directory=tmp_path).load()
+
+
+def test_stalled_for_tracks_silence_mid_generate_and_resets_on_tokens(genai):
+    now = [100.0]
+    started, release = threading.Event(), threading.Event()
+    saw_before_token: list[float | None] = []
+    saw_after_token: list[float | None] = []
+
+    class SlowPipe(_Pipe):
+        def generate(self, prompt, generation_config, streamer):
+            started.set()
+            release.wait(5)
+            saw_before_token.append(model.stalled_for())
+            streamer("tok")
+            now[0] += 2.0
+            saw_after_token.append(model.stalled_for())
+            return "done"
+
+    model = _loaded(SlowPipe(), clock=lambda: now[0])
+    assert model.stalled_for() is None
+    worker = threading.Thread(target=model.generate, args=("S", "U", 8))
+    worker.start()
+    assert started.wait(5)
+    now[0] = 175.0
+    assert model.stalled_for() == 75.0
+    release.set()
+    worker.join(5)
+    assert saw_before_token == [75.0]
+    assert saw_after_token == [2.0]
+    assert model.stalled_for() is None
+
+
+def test_stalled_for_clears_after_an_error(genai):
+    class Broken(_Pipe):
+        def generate(self, prompt, generation_config, streamer):
+            raise RuntimeError("npu gone")
+
+    model = _loaded(Broken(), clock=lambda: 50.0)
+    with pytest.raises(RuntimeError):
+        model.generate("S", "U", 8)
+    assert model.stalled_for() is None
+
+
+def test_a_cancelled_generate_never_calls_the_pipeline(genai):
+    class RefusedPipe(_Pipe):
+        def generate(self, prompt, generation_config, streamer):
+            pytest.fail("pipe.generate ran despite cancel() already being true")
+
+    model = _loaded(RefusedPipe(), clock=lambda: 0.0)
+    with pytest.raises(llm.Preempted):
+        model.generate("S", "U", 8, cancel=lambda: True)
+    assert model.stalled_for() is None
