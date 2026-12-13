@@ -55,9 +55,46 @@ pub fn spawn_detached(exe: &Path, args: &[String]) -> io::Result<()> {
 }
 
 pub fn spawn_detached_child(exe: &Path, args: &[String]) -> io::Result<std::process::Child> {
-    let mut command = Command::new(exe);
+    detached(Command::new(exe).args(args)).spawn()
+}
+
+// A plain child stays in its caller's cgroup, which the desktop shows under the caller's name
+// (vinoPilot, a terminal); a scope named for the app files it under vinoWhisper. With no user
+// systemd it starts plainly.
+pub fn spawn_in_app_scope(exe: &Path, args: &[String]) -> io::Result<()> {
+    let Some(runtime) = std::env::var_os("XDG_RUNTIME_DIR") else {
+        return spawn_detached(exe, args);
+    };
+    if !Path::new(&runtime).join("systemd/private").exists() {
+        return spawn_detached(exe, args);
+    }
+    let mut command = Command::new("systemd-run");
     command
-        .args(args)
+        .args(scope_args(std::process::id()))
+        .arg(exe)
+        .args(args);
+    match detached(&mut command).spawn() {
+        Err(err) if err.kind() == io::ErrorKind::NotFound => spawn_detached(exe, args),
+        spawned => spawned.map(drop),
+    }
+}
+
+// The unit name follows the desktop's `app-<app id>-<random>.scope`
+// (pinned by `tests::the_scope_is_named_for_the_app`).
+fn scope_args(unique: u32) -> Vec<String> {
+    vec![
+        "--user".to_owned(),
+        "--scope".to_owned(),
+        "--quiet".to_owned(),
+        "--collect".to_owned(),
+        "--slice=app.slice".to_owned(),
+        format!("--unit=app-{}-{unique}.scope", crate::APP_ID),
+        "--".to_owned(),
+    ]
+}
+
+fn detached(command: &mut Command) -> &mut Command {
+    command
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
@@ -65,7 +102,7 @@ pub fn spawn_detached_child(exe: &Path, args: &[String]) -> io::Result<std::proc
     unsafe {
         command.pre_exec(|| rustix::process::setsid().map(drop).map_err(io::Error::from));
     }
-    command.spawn()
+    command
 }
 
 #[cfg(test)]
@@ -77,6 +114,16 @@ mod tests {
         assert!(is_zombie("4242 (vinowhisper-tr) Z 1 4242"));
         assert!(!is_zombie("4242 (vinowhisper-tr) S 1 4242"));
         assert!(!is_zombie("4242 (a) Z) S 1 4242"));
+    }
+
+    #[test]
+    fn the_scope_is_named_for_the_app() {
+        let args = scope_args(4242);
+        assert!(
+            args.contains(&"--unit=app-io.github.karanshukla.vinowhisper-4242.scope".to_owned())
+        );
+        assert!(args.contains(&"--user".to_owned()) && args.contains(&"--scope".to_owned()));
+        assert_eq!(args.last().map(String::as_str), Some("--"));
     }
 
     #[test]

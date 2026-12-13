@@ -324,7 +324,7 @@ fn run_restart() -> ExitCode {
         );
         return ExitCode::FAILURE;
     }
-    if let Err(err) = restart::spawn_detached(&exe, &relaunch) {
+    if let Err(err) = restart::spawn_in_app_scope(&exe, &relaunch) {
         eprintln!("vinowhisper-tray: could not start {}: {err}", exe.display());
         return ExitCode::FAILURE;
     }
