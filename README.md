@@ -87,7 +87,7 @@ vinowhisper-setup --gui                   # install only the optional overlay an
 vinowhisper-setup --ovfetch               # install ovfetch for NPU driver diagnostics
 vinowhisper-upgrade --uninstall           # remove app and models (keeps sessions and settings)
 
-vinowhisper-doctor                        # check devices, models, digests, and audio
+vinowhisper-doctor                        # check devices, models, and audio
 vinowhisper-doctor --json                 # JSON diagnostics for bug reports
 vinowhisper-doctor --no-probe             # skip the live level probe
 
@@ -103,7 +103,7 @@ French, German, and Spanish work offline via Whisper's multilingual `whisper-sma
 
 | Page | Covers |
 |---|---|
-| [Installing](https://docs.vinowhisper.com/install/) | Installers, OpenVINO/transformers pins, digests, and Flatpak |
+| [Installing](https://docs.vinowhisper.com/install/) | Installers, OpenVINO/transformers pins, model checks, and Flatpak |
 | [Terminal captions](https://docs.vinowhisper.com/terminal/) | Scrollback, paragraph breaks, level meter, transcripts, and two-lane calls |
 | [Overlay and dictation](https://docs.vinowhisper.com/tray/) | Floating box, tray, shortcuts, dictation, local LLM cleanup, and compositors |
 | [Saved sessions](https://docs.vinowhisper.com/sessions/) | `.vwsession` bundles, background summaries, file import, and export |

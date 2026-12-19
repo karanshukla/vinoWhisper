@@ -185,26 +185,25 @@ def test_unknown_distro_is_a_warning_not_a_failure(monkeypatch, tmp_path):
 @pytest.mark.parametrize(
     "status, required, expected",
     [
-        (integrity.VERIFIED, True, doctor.OK),
-        (integrity.UNPINNED, True, doctor.UNKNOWN),
-        (integrity.DRIFT, True, doctor.WARN),
-        (integrity.MISMATCH, True, doctor.FAIL),
+        (integrity.OK, True, doctor.OK),
+        (integrity.UNCHECKED, True, doctor.UNKNOWN),
+        (integrity.INCOMPLETE, True, doctor.FAIL),
         (integrity.KNOWN_BAD, True, doctor.FAIL),
     ],
 )
-def test_the_doctor_grades_a_digest_result_by_whether_the_export_is_needed(
+def test_the_doctor_grades_an_export_check_by_whether_the_export_is_needed(
     monkeypatch, tmp_path, status, required, expected
 ):
     _verify_as(monkeypatch, status)
-    assert doctor._digests("npu", tmp_path, required).status == expected
+    assert doctor._export_check("npu", tmp_path, required).status == expected
 
 
-@pytest.mark.parametrize("status", [integrity.MISMATCH, integrity.KNOWN_BAD])
-def test_a_bad_digest_on_an_export_this_machine_never_loads_is_only_a_warning(
+@pytest.mark.parametrize("status", integrity.SEVERE)
+def test_a_failed_check_on_an_export_this_machine_never_loads_is_only_a_warning(
     monkeypatch, tmp_path, status
 ):
     _verify_as(monkeypatch, status)
-    assert doctor._digests("npu", tmp_path, False).status == doctor.WARN
+    assert doctor._export_check("npu", tmp_path, False).status == doctor.WARN
 
 
 def _verify_as(monkeypatch, status):

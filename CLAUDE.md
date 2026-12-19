@@ -667,9 +667,8 @@ gui/              vinowhisper-gui, the egui settings and sessions windows (glibc
 settings/         the crate both binaries read gui.json and language.json through
 tests/            pytest; no NPU, no audio server, no OpenVINO (see Conventions)
 docs/             install, hardware, audio, latency, debugging, architecture
-scripts/          install.sh (bootstrap), convert_model.sh (both exports),
-                  update_digests.py (re-pin an export), completion
-vinowhisper/model_digests.json   generated pins; do not hand-edit the hashes
+scripts/          install.sh (bootstrap), convert_model.sh (both exports), completion
+vinowhisper/export_checks.json   files an export must have, and known-bad toolchains
 .github/          CI, release, dependency canary, Bandit, templates
 ```
 
@@ -841,7 +840,7 @@ which holds `transformers<5.4`. The runtime never imported transformers, so
 nothing else is held back, and the default install drops optimum and torch.
 Verified with a fresh `uv sync --extra export`: 5.3.0 resolves, the NPU export
 completes and decodes at 0.75s per 12s window. The `known_bad` floor in
-`model_digests.json` stays, for exports made some other way. The wizard finds
+`export_checks.json` stays, for exports made some other way. The wizard finds
 `optimum-cli` beside the interpreter before PATH and offers the extra when it
 is missing (`uv sync --extra export` in a checkout, since pip installing from
 PyPI would replace the editable install). The stateful export is unaffected:
@@ -951,10 +950,11 @@ transcript and time for the new export on 2026.5.0, the old export on 2026.5.0
 and the old export on 2026.4.1. Exports made on 2026.4.1 now report `drift`.
 
 **2026-12-19: bumped to 2026.5.1, verified on the NPU**, in step with vinoSpeak
-1.3.1 and vinoPop. Fresh NPU export through the same locked export extra,
-re-pinned. A 10.3s clip decodes in 0.54s with the static pipeline, the same
-transcript as the 2026.5.0 export (0.58s). Exports made on 2026.5.0 now report
-`drift`.
+1.3.1 and vinoPop. A fresh NPU export through the same locked export extra
+decodes a 10.3s clip in 0.54s with the static pipeline, the same transcript as
+the 2026.5.0 export (0.58s). Only the five graph `.xml` files differed; every
+weight `.bin` was identical. The last bump to need a re-pin (see "Export
+digests dropped").
 
 ## NPU driver vs OpenVINO, measured 2026-09-28
 
@@ -1013,7 +1013,7 @@ Checked on the CPU device with `OpenVINO/whisper-small-int8-ov` and espeak-ng
 speech: all three transcribe, a forced language and auto both work, translate
 works. **Not done, needs the real laptop:** the NPU export of the multilingual
 model (`./scripts/convert_model.sh --model openai/whisper-small`), its latency,
-its `update_digests.py` pins (it reports `unpinned` until then), and anything
+an `export_checks.json` entry (it reports `unchecked` until then), and anything
 with real speech. The source revision and sha256s *are* pinned. Forcing a language
 on the wrong audio makes Whisper answer in that language, not fail. The token
 cap has a x1.25 multilingual margin that is a guess (synthetic speech peaked at
@@ -1085,25 +1085,41 @@ screen with real speech.
 - **The export is bit-reproducible on a fixed toolchain, and not across one.
   Measured 2026-09-04.** Two independent `optimum-cli export openvino` runs of
   whisper-small.en on the same machine and toolchain produced all 16 files
-  byte-identical, which is the fact the whole digest-pinning design rests on;
-  without it every user would get a mismatch and learn to ignore it. Across
+  byte-identical, which is the fact the digest-pinning design (dropped
+  2026-12-19, see "Export digests dropped") rested on. Across
   toolchains, the 2026.3.1/2.1.0/5.5.4 export differed from the
   2026.2.1/2.0.0/5.0.0 one in 9 of 16 files, including both decoder `.bin`
   weights. `openvino_encoder_model.bin` was identical across both, as were the
-  tokenizer `.bin` files and three of the JSON configs. So a pin outlives about
-  one toolchain, `integrity.py` reads the versions out of the export's own
-  `rt_info` block to tell drift from tampering, and `scripts/update_digests.py`
-  exists so re-pinning is a command rather than a paste.
+  tokenizer `.bin` files and three of the JSON configs. So a pin outlived about
+  one toolchain.
 
   **Not reproduced 2026-09-12, weeks later.** Re-exporting with every package
   the pin records (OpenVINO 2026.2.1, optimum-intel 2.0.0, optimum 2.2.0,
   transformers 5.0.0, torch 2.13.0, tokenizers 0.22.2) gave 6 decoder files
-  that differ from the pin, which `integrity.py` calls a mismatch on the same
-  toolchain. Unchecked suspects: packages the pin does not record (nncf,
-  numpy) and the model revision on Hugging Face. Until one is ruled in, read
-  "bit-reproducible" as "within a session's environment", and a same-toolchain
-  mismatch as possibly drift in something unrecorded before calling it
-  tampering.
+  that differ from the pin, which `integrity.py` then called a mismatch on the
+  same toolchain. Unchecked suspects: packages the pin does not record (nncf,
+  numpy) and the model revision on Hugging Face. Read "bit-reproducible" as
+  "within a session's environment".
+
+## Export digests dropped, 2026-12-19
+
+`model_digests.json` pinned a SHA-256 per exported file, and
+`scripts/update_digests.py` re-pinned them. Both are gone. Every OpenVINO bump
+needed a re-export and re-pin on NPU hardware, or every fresh install reported
+`drift` and a CI test failed. The pins only ever caught a toolchain change:
+`drift` trusted version strings stored in the files it checked, and the
+2026-09-12 re-export showed same-toolchain bytes do not reproduce either, so a
+`mismatch` could be a false alarm. The model download is still pinned by
+revision and per-file SHA-256 (`model_sources.json`); that check is the one
+that guards against tampering.
+
+What `integrity.py` checks now, from `export_checks.json`: every expected file
+is present (`incomplete` otherwise, which catches an interrupted export), and
+the toolchain read from `rt_info` is not `known_bad`. Both block setup. A
+model or variant with no entry, or an export with no readable `rt_info`, is
+`unchecked` and continues. `test_the_locked_export_toolchain_is_not_known_bad`
+replaces the lock drift test: it fails if `uv.lock` moves the export extra onto
+a known-bad toolchain.
 - **Model size is settled: whisper-small.en.** base.en (2.6x faster) and
   tiny.en (3.8x faster) both introduce real transcription errors. INT8 on
   small.en is free accuracy-wise but only buys ~10%, since the bottleneck is

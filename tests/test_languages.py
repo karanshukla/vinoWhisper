@@ -4,7 +4,7 @@ Checked 2026-10-06 on the CPU device with OpenVINO/whisper-small-int8-ov and
 synthetic (espeak-ng) speech: the pipeline transcribes fr/de/es, takes a forced
 language, auto-detects it, and its translate task turns them into English. None
 of that touched an NPU, and the NPU export of the multilingual model has never
-been built, so the pins in model_digests.json do not cover it yet.
+been built, so export_checks.json has no entry for it yet.
 """
 
 import sys
@@ -228,10 +228,10 @@ def test_the_multilingual_source_is_pinned_like_the_english_one():
     assert all(len(digest) == 64 for digest in source.sha256.values())
 
 
-def test_an_unpinned_multilingual_export_is_flagged_not_failed(tmp_path):
-    # Nobody has exported it on the pinned toolchain yet (see the module docstring).
+def test_an_unchecked_multilingual_export_is_flagged_not_failed(tmp_path):
+    # Nobody has exported it on the NPU yet (see the module docstring).
     result = integrity.verify(tmp_path, "npu", config.MULTILINGUAL_MODEL_ID)
-    assert result.status == integrity.UNPINNED
+    assert result.status == integrity.UNCHECKED
     assert not result.severe
 
 

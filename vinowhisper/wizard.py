@@ -256,7 +256,7 @@ class Wizard:
         export = config.export_command(variant, self.multilingual)
 
         if directory.is_dir() and any(directory.glob("*.xml")):
-            return self.check_digests(
+            return self.check_export(
                 variant, directory, f"{variant} export present at {directory}", model_id
             )
 
@@ -284,7 +284,7 @@ class Wizard:
         except (requests.RequestException, OSError) as exc:
             return Outcome(None, f"download failed ({exc}); re-run to resume")
         if self.export(argv):
-            return self.check_digests(variant, directory, f"exported to {directory}", model_id)
+            return self.check_export(variant, directory, f"exported to {directory}", model_id)
         return Outcome(None, f"run {export} when ready")
 
     def _export_tool(self) -> str | Outcome:
@@ -342,12 +342,12 @@ class Wizard:
         with tempfile.TemporaryDirectory(dir=config.EXPORT_TMP_ROOT) as tmp:
             return self.execute(argv, env={**_EXPORT_ENV, "TMPDIR": tmp})
 
-    def check_digests(
+    def check_export(
         self, variant: str, directory: Path, summary: str, model_id: str = config.MODEL_ID
     ) -> Outcome:
         result = integrity.verify(directory, variant, model_id)
-        if result.status == integrity.VERIFIED:
-            return Outcome(True, f"{summary}, digests verified")
+        if result.status == integrity.OK:
+            return Outcome(True, f"{summary}, export checked")
         for line in result.lines()[1:]:
             self.say(f"  {line.strip()}")
         if result.severe:

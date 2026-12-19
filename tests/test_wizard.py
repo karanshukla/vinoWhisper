@@ -103,7 +103,7 @@ def test_a_wheel_install_names_the_wizard_instead(monkeypatch, tmp_path):
     assert config.export_command("stateful") == "vinowhisper-setup"
 
 
-# --- digest verification --------------------------------------------------
+# --- export check ------------------------------------------------------
 
 
 def _wizard():
@@ -123,32 +123,29 @@ def _verification(status, **kwargs):
 @pytest.mark.parametrize(
     "status, expected_ok",
     [
-        (integrity.VERIFIED, True),
-        (integrity.UNPINNED, True),
-        (integrity.DRIFT, True),
-        (integrity.MISMATCH, False),
+        (integrity.OK, True),
+        (integrity.UNCHECKED, True),
         (integrity.INCOMPLETE, False),
         (integrity.KNOWN_BAD, False),
     ],
 )
-def test_setup_only_fails_on_a_severe_digest_result(monkeypatch, capsys, status, expected_ok):
-    """characterization: an unpinned or drifted export does not block setup.
+def test_setup_only_fails_on_a_severe_export_check(monkeypatch, capsys, status, expected_ok):
+    """characterization: an unchecked export does not block setup.
 
-    Only three of the six statuses mean the export should not be used. The
-    other three are the normal state of an export nobody has pinned, or of a
-    toolchain that has moved since the pin was made, and failing setup on
-    either would make `--model` anything unusable. If this goes red, the
-    question is whether setup was meant to start refusing to finish.
+    Only a partial export or a known-bad toolchain means the export should not
+    be used. Unchecked is the normal state of any model without an entry, and
+    failing setup on it would make `--model` anything unusable. If this goes
+    red, the question is whether setup was meant to start refusing to finish.
     """
     monkeypatch.setattr(
         integrity, "verify", lambda directory, variant, *args, **kwargs: _verification(status)
     )
-    outcome = _wizard().check_digests("npu", config.MODEL_DIR, "export present")
+    outcome = _wizard().check_export("npu", config.MODEL_DIR, "export present")
     assert outcome.ok is expected_ok
-    # Whatever it decides, it says why: a silent pass on a drifted export is
+    # Whatever it decides, it says why: a silent pass on an unchecked export is
     # the same as not checking.
     printed = capsys.readouterr().out
-    assert (status == integrity.VERIFIED) == (printed.strip() == "")
+    assert (status == integrity.OK) == (printed.strip() == "")
 
 
 @pytest.fixture
@@ -1061,11 +1058,11 @@ def _model_fakes(
 
     monkeypatch.setattr(wizard.Wizard, "export", export)
 
-    def check_digests(self, variant, directory, summary, model_id=config.MODEL_ID):
-        record.add("check_digests", variant, directory, summary, model_id)
+    def check_export(self, variant, directory, summary, model_id=config.MODEL_ID):
+        record.add("check_export", variant, directory, summary, model_id)
         return wizard.Outcome(True, f"{summary}, digests verified")
 
-    monkeypatch.setattr(wizard.Wizard, "check_digests", check_digests)
+    monkeypatch.setattr(wizard.Wizard, "check_export", check_export)
 
 
 def _plan(variant="npu"):
@@ -1113,7 +1110,7 @@ def test_check_model_with_an_export_already_there_only_verifies_it(
     _model_fakes(monkeypatch, transcript, tmp_path, present=True)
     assert transcript.play(wizard.Wizard(assume_yes=True).check_model) == [
         (
-            "check_digests",
+            "check_export",
             "npu",
             "<tmp>/npu-export",
             "npu export present at <tmp>/npu-export",
@@ -1127,7 +1124,7 @@ def test_check_model_on_a_gpu_wants_the_stateful_export(monkeypatch, tmp_path, t
     _model_fakes(monkeypatch, transcript, tmp_path, kind="GPU", present=True)
     assert transcript.play(wizard.Wizard(assume_yes=True).check_model) == [
         (
-            "check_digests",
+            "check_export",
             "stateful",
             "<tmp>/stateful-export",
             "stateful export present at <tmp>/stateful-export",
@@ -1150,7 +1147,7 @@ def test_check_model_downloads_and_exports_on_yes_then_verifies(monkeypatch, tmp
         ("say", "  fetching"),
         ("export", _export_argv()),
         (
-            "check_digests",
+            "check_export",
             "npu",
             "<tmp>/npu-export",
             "exported to <tmp>/npu-export",

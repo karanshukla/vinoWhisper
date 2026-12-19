@@ -21,7 +21,7 @@ Replay commands:
 `vinowhisper-doctor` checks:
 
 - OpenVINO devices and selected device
-- Model export compatibility and digest verification
+- Model export completeness and known-bad toolchains
 - Server reachability
 - Audio capture backend, default sink, mute state, and `monitor.channel-volumes`
 - Live input levels on the default sink monitor and playing apps (`--no-probe` skips this)

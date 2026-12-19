@@ -1,9 +1,9 @@
 """The Hugging Face source every export is made from: a pinned revision, and a
 sha256 per file checked before optimum reads any of it.
 
-The export digests (test_integrity.py) depend on the toolchain, so a fresh
-install can only ever warn about them. These do not, so a mismatch here is a
-hard failure. No test touches the network: the session is a fake.
+These are the only digests on the model: the export itself is checked for
+completeness and a known-bad toolchain (test_integrity.py), not by hash. A
+mismatch here is a hard failure. No test touches the network: the session is a fake.
 """
 
 import hashlib
