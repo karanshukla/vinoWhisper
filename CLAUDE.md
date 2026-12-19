@@ -950,6 +950,12 @@ Lake laptop a 9.2s clip decodes in 0.52s with the static pipeline, the same
 transcript and time for the new export on 2026.5.0, the old export on 2026.5.0
 and the old export on 2026.4.1. Exports made on 2026.4.1 now report `drift`.
 
+**2026-12-19: bumped to 2026.5.1, verified on the NPU**, in step with vinoSpeak
+1.3.1 and vinoPop. Fresh NPU export through the same locked export extra,
+re-pinned. A 10.3s clip decodes in 0.54s with the static pipeline, the same
+transcript as the 2026.5.0 export (0.58s). Exports made on 2026.5.0 now report
+`drift`.
+
 ## NPU driver vs OpenVINO, measured 2026-09-28
 
 **There is no driver/OpenVINO version ceiling on this laptop, and the
