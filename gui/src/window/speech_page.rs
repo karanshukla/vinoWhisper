@@ -88,7 +88,8 @@ impl SettingsWindow {
                          more languages."
                     }
                     SpeechModel::Canary => {
-                        "Auto-detect translates to English. Pick a language to caption in it."
+                        "Detect automatically translates any language into English; Canary does \
+                         not need to know which. Pick a language to caption in it."
                     }
                 })
                 .show(ui, |ui, named| {
@@ -112,7 +113,7 @@ impl SettingsWindow {
             if foreign {
                 Row::new("Translate to English")
                     .help(if locked {
-                        "Always on with Canary auto-detect."
+                        "Always on: Canary cannot caption in a language it is not told."
                     } else {
                         ""
                     })
