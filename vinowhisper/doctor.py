@@ -307,11 +307,11 @@ def _model(
         ]
     return [
         Result(OK, label, str(directory)),
-        _digests(variant, directory, required, config.model_id(multilingual), label),
+        _export_check(variant, directory, required, config.model_id(multilingual), label),
     ]
 
 
-def _digests(
+def _export_check(
     variant: str,
     directory: Path,
     required: bool,
@@ -319,12 +319,12 @@ def _digests(
     model_label: str | None = None,
 ) -> Result:
     result = integrity.verify(directory, variant, model_id)
-    label = f"{model_label or f'model ({variant})'} digests"
-    if result.status == integrity.VERIFIED:
+    label = f"{model_label or f'model ({variant})'} export"
+    if result.status == integrity.OK:
         return Result(OK, label, result.summary())
     if result.severe:
         return Result(FAIL if required else WARN, label, "\n".join(result.lines()[1:]).strip())
-    return Result(UNKNOWN if result.status == integrity.UNPINNED else WARN, label, result.summary())
+    return Result(UNKNOWN, label, result.summary())
 
 
 def _server() -> list[Result]:

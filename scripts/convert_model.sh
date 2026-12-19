@@ -104,10 +104,10 @@ fi
 
 INTEGRITY_FAILED=0
 
-# Fails only when the pinned toolchain produced different bytes (docs/install.md)
+# Fails when the export is partial or from a known-bad toolchain (docs/install.md)
 verify_one() {
     local variant="$1" out="$2"
-    echo "==> verifying digests ($variant)"
+    echo "==> checking the export ($variant)"
     "$PYTHON" -m vinowhisper.integrity --variant "$variant" --dir "$out" --model "$MODEL_ID" \
         || INTEGRITY_FAILED=1
 }
@@ -135,6 +135,6 @@ done
 
 # Checked after the loop so one bad variant does not hide the other
 if [[ "$INTEGRITY_FAILED" -ne 0 ]]; then
-    echo "==> the export completed, but its digests did not verify (see above)" >&2
+    echo "==> the export completed, but it failed its check (see above)" >&2
     exit 1
 fi

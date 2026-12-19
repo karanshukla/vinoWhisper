@@ -1,6 +1,6 @@
 # Installing
 
-Quick install commands are in the [README](../README.md). This page covers installers, supported distributions, Flatpak packaging, version pins, digest verification, and uninstalling.
+Quick install commands are in the [README](../README.md). This page covers installers, supported distributions, Flatpak packaging, version pins, model verification, and uninstalling.
 
 ## Release installer
 
@@ -142,18 +142,16 @@ Uninstall with `flatpak uninstall io.github.karanshukla.vinowhisper` (add `--del
 Model export runs two checks:
 
 1. **Pinned source download (`vinowhisper/model_sources.json`):** `vinowhisper.source` downloads the pinned commit into `models/source/` and verifies every file's SHA-256 before `optimum-cli` runs with `HF_HUB_OFFLINE=1`. Unpinned `--model` repositories warn and bypass source verification.
-2. **Exported IR digests (`vinowhisper/model_digests.json`):** Checked by setup and `vinowhisper-doctor` after export:
+2. **Export check (`vinowhisper/export_checks.json`):** Checked by setup and `vinowhisper-doctor` after export:
 
 | Status | Meaning | Blocks setup |
 |---|---|---|
-| `verified` | All pinned files match | No |
-| `unpinned` | No pin for this model/variant | No |
-| `drift` | Bytes and `rt_info` toolchain both differ from pin | No |
-| `mismatch` | Pinned toolchain produced different bytes | Yes |
-| `incomplete` | Pinned files missing | Yes |
+| `ok` | Every expected file is present and the toolchain is not known-bad | No |
+| `unchecked` | No entry for this model/variant, or no readable toolchain in the export | No |
+| `incomplete` | Expected files missing, usually an interrupted export | Yes |
 | `known_bad` | Toolchain known to produce a broken export | Yes |
 
-Update pins after a verified export with `./scripts/update_digests.py --variant npu`.
+The exported files are not hashed: their bytes change with every toolchain release. The source download in step 1 is the integrity check.
 
 ## Optional tools
 

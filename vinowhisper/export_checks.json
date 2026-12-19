@@ -1,0 +1,33 @@
+{
+  "schema": 2,
+  "exports": {
+    "openai/whisper-small.en/npu": {
+      "files": [
+        "config.json",
+        "generation_config.json",
+        "openvino_decoder_model.bin",
+        "openvino_decoder_model.xml",
+        "openvino_decoder_with_past_model.bin",
+        "openvino_decoder_with_past_model.xml",
+        "openvino_detokenizer.bin",
+        "openvino_detokenizer.xml",
+        "openvino_encoder_model.bin",
+        "openvino_encoder_model.xml",
+        "openvino_tokenizer.bin",
+        "openvino_tokenizer.xml",
+        "preprocessor_config.json",
+        "processor_config.json",
+        "tokenizer.json",
+        "tokenizer_config.json"
+      ],
+      "known_bad": [
+        {
+          "at_least": {
+            "transformers_version": "5.4.0"
+          },
+          "reason": "transformers >= 5.4.0 exports a Whisper decoder the NPU static pipeline compiles and then cannot run: generate() raises `Port for tensor name cache_position was not found` (infer_request.cpp:191). Bisected on hardware 2026-09-04 with optimum-intel 2.1.0, optimum 2.3.0, openvino 2026.3.1 and openvino-genai 2026.3.1.0 all held fixed: transformers 5.0.0, 5.2.0 and 5.3.0 build and decode in under 1s; 5.4.0 and 5.5.4 fail identically. The name `cache_position` appears exactly once in each 5.3.0 decoder graph, on the output port of __module.model.model.decoder/aten::arange/Range, and zero times in the 5.4.0 graphs, so the pipeline is resolving an internal traced tensor by name and 5.4.0 stopped emitting it. Export with transformers<5.4."
+        }
+      ]
+    }
+  }
+}

@@ -78,7 +78,7 @@ def test_characterization_no_pin_means_no_download(tmp_path):
     On a source checkout that reads like an unhelpful refusal, and it is the
     point: an unpinned download is an unverified binary installed by a setup
     tool, which is what the pin exists to rule out (the same line
-    model_digests.json draws for the model export). The way forward is a
+    model_sources.json draws for the model download). The way forward is a
     cargo build, and the message says so. If this goes red, the question is
     whether installing an unverified binary was meant to become acceptable.
     """

@@ -22,15 +22,9 @@ The server exits with an error if `XDG_RUNTIME_DIR` is unset (never falling back
 `vinowhisper-setup` and `scripts/convert_model.sh` verify models in two steps:
 
 1. **Pinned source download (enforced):** `vinowhisper/model_sources.json` pins `openai/whisper-small.en` by commit and per-file SHA-256. `vinowhisper.source` downloads into `~/.local/share/vinowhisper/models/source/`, hashes every file, and aborts on any mismatch before `optimum-cli` runs offline (`HF_HUB_OFFLINE=1`).
-2. **Exported IR digests (advisory across toolchains):** `vinowhisper/model_digests.json` records reference SHA-256 hashes for the NPU export, checked by setup and `vinowhisper-doctor`.
+2. **Export check (not a security control):** `vinowhisper/export_checks.json` lists the files the NPU export must contain and the export toolchains known to produce a broken model. Setup and `vinowhisper-doctor` refuse a partial export or one from a known-bad toolchain.
 
-Limitations of the exported IR check:
-
-- `drift` warns rather than fails when bytes and the export's `rt_info` toolchain both differ from the pin; the source download check protects upstream downloads, while the IR check catches corruption or stale exports.
-- Stateful (CPU/GPU) exports and custom `--model` exports report `unpinned` and continue with a warning.
-- Exports are bit-reproducible on a fixed toolchain, but vary across toolchain versions. `model_digests.json` also tracks `known_bad` toolchains.
-
-Update pins after a verified NPU export with `./scripts/update_digests.py`.
+The exported files are not hashed. Their bytes change with every OpenVINO or optimum release, and the toolchain is read from metadata inside the files, so a digest could not tell tampering from an upgrade. The download check in step 1 is the integrity guarantee: the export is built offline from verified source files. Stateful (CPU/GPU) and custom `--model` exports have no entry and report `unchecked`.
 
 ### Open advisories in the export toolchain
 
