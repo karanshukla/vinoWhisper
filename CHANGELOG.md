@@ -10,6 +10,10 @@ hand-refined — the release workflow reads its notes from here, so edits stick.
 
 ## [Unreleased]
 
+### 🎨 Changed
+
+- **Dictation has its own settings page.** Pause media, Space between dictations, Keep typing access and Vocabulary moved from Speech to a new Dictation page. Speech keeps the model, language, translation and model files. **Add to dictionary…** opens the Dictation page.
+
 ## [1.11.2] - 2026-12-10
 
 ### 🎨 Changed

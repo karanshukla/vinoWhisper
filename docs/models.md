@@ -29,6 +29,10 @@ With Whisper, the overlay and terminal show the detected language (`auto: fr` or
 
 Canary lacks native detection, so "Detect automatically" always translates to English using `config.CANARY_AUTO_SOURCE` (`fr`). Auto-language transcription is Whisper-only.
 
+That works because the source tag is a weak hint when the output is English: the encoder hears the audio the same whatever the tag says. #143 checked it on two windows each (2026-11-06): French named German and German named French translated correctly, and French named English let French words through, since English is also the output. So the auto tag is never `en`.
+
+Spanish was first run on 2026-12-18: a live Dominican baseball broadcast (fast commentary, crowd noise) read well on the NPU both with Spanish named and through Detect automatically, where Whisper small had struggled with it. That is one session judged by eye, not a WER measurement.
+
 ## Exporting and running Canary
 
 ```bash
