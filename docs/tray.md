@@ -95,11 +95,11 @@ Typing and clipboard fallback use `org.freedesktop.portal.RemoteDesktop`. First 
 
 ### Pausing media while you dictate
 
-Enable **Pause media** on Settings → Speech (`pause_media` in `gui.json`, off by default) to pause active MPRIS players when dictation starts and resume them afterward.
+Enable **Pause media** on Settings → Dictation (`pause_media` in `gui.json`, off by default) to pause active MPRIS players when dictation starts and resume them afterward.
 
 ### A space between dictations
 
-Enable **Space between dictations** on Settings → Speech (`smart_spacing` in `gui.json`, off by default) to prepend a space when dictating again shortly after a previous paste that did not end in whitespace.
+Enable **Space between dictations** on Settings → Dictation (`smart_spacing` in `gui.json`, off by default) to prepend a space when dictating again shortly after a previous paste that did not end in whitespace.
 
 ### Cleaning up what you say
 
@@ -119,7 +119,7 @@ In default **Smart** mode, cleanup runs only when a cue word or duplicate appear
 #### Word replacements and personal vocabulary
 
 - **Replacements (`~/.config/vinowhisper/replacements.json`):** Case-insensitive whole-word map (e.g. `{"open vino": "OpenVINO", "k8s": "Kubernetes"}`), applied after cleanup on dictation only.
-- **Vocabulary (`~/.config/vinowhisper/vocabulary.txt`):** One term per line (`#` comments ignored), editable via Settings → Speech → **Vocabulary** or **Recent dictations → Add to dictionary…**. Applies spelling correction on every device/model, and decoder prompting on GPU/CPU or NPU with the step export ([models.md](models.md)).
+- **Vocabulary (`~/.config/vinowhisper/vocabulary.txt`):** One term per line (`#` comments ignored), editable via Settings → Dictation → **Vocabulary** or **Recent dictations → Add to dictionary…**. Applies spelling correction on every device/model, and decoder prompting on GPU/CPU or NPU with the step export ([models.md](models.md)).
 
 #### LLM cleanup (beta)
 
@@ -194,7 +194,7 @@ Run `vinowhisper-tray` from a terminal to view logs.
 | No tray icon | Missing StatusNotifierItem host (e.g., GNOME without AppIndicator) |
 | `does not offer wlr-layer-shell` | GNOME or X11 ([Where it works](#where-it-works)); use `vinowhisper-caption` |
 | Dictation: `vinowhisper-dictate was not found` | Run `pip install -U vinowhisper && vinowhisper-setup` |
-| Dictation: "Remote control" notification | Raise **Settings → Speech → Keep typing access** (`0` keeps session open) |
+| Dictation: "Remote control" notification | Raise **Settings → Dictation → Keep typing access** (`0` keeps session open) |
 | `no global shortcut` in log | Bind commands [in the compositor](#without-a-shortcuts-portal) |
 | Dictation: `Not typed` | Portal refused or unavailable; check **Recent dictations** or restart tray |
 | Dictation key press ignored | Previous dictation is still transcribing; debug with `VINOWHISPER_TRAY_TRACE=1` |

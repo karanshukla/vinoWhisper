@@ -176,7 +176,7 @@ the static musl build: winit `dlopen`s libwayland and libEGL, measured
 `APP_ID` did not change. Launchers and login entries written by older versions
 name `vinowhisper-gui`, and the launcher is never overwritten, so the tray
 rewrites that command name on start (`install::migrate_legacy_command`). The
-settings window is started (2026-10-11): `gui/` is an eframe window with Shortcuts, Captions and Speech pages, and `settings/` is the crate both binaries read `gui.json` and `language.json` through (path dependency, no cargo workspace, so the tray's CI and release paths did not move). It forwards tray-style arguments to `vinowhisper-tray` and takes `--page shortcuts|captions|speech`. Its look comes from `vino-ui` (karanshukla/vinoUserInterface, published to crates.io as `vino-user-interface` and renamed back to `vino-ui` in gui/Cargo.toml): the landing page's tokens plus states, Inter and JetBrains Mono as static Latin TTFs, and the group/row, switch, segmented, chip and nav widgets all three vino windows share (2026-10-28, vinoSearch#148). The window sends `vinowhisper-tray reload` after each save (`Request::Reload`, `App::reload`, which applies only what differs via `Settings::changes_from`). A changed `shortcut` cannot be applied live: the portal keeps the existing binding, so the file's trigger is only a first-bind hint. Release plumbing for the second binary is done (`overlay.SETTINGS`); not yet run as a real tagged release. The tray menu is down to Show captions, Listen to, Recent dictations, the dictation key, Settings…, Start at login and Quit; the window does the rest. IPC requests can answer (`ipc::Reply`): `shortcuts` returns the bound triggers as JSON for the Shortcuts page, and `reload` refuses a language change mid-dictation and writes `language.json` back. The window runs with `vsync: false`: with vsync, a swap waited on a frame callback KWin held back and the window stopped answering pings ("Not Responding", 2026-10-11). `gui.json` keeps its name: it is the
+settings window is started (2026-10-11): `gui/` is an eframe window with Shortcuts, Captions and Speech pages, and `settings/` is the crate both binaries read `gui.json` and `language.json` through (path dependency, no cargo workspace, so the tray's CI and release paths did not move). It forwards tray-style arguments to `vinowhisper-tray` and takes `--page shortcuts|captions|speech|dictation`. Its look comes from `vino-ui` (karanshukla/vinoUserInterface, published to crates.io as `vino-user-interface` and renamed back to `vino-ui` in gui/Cargo.toml): the landing page's tokens plus states, Inter and JetBrains Mono as static Latin TTFs, and the group/row, switch, segmented, chip and nav widgets all three vino windows share (2026-10-28, vinoSearch#148). The window sends `vinowhisper-tray reload` after each save (`Request::Reload`, `App::reload`, which applies only what differs via `Settings::changes_from`). A changed `shortcut` cannot be applied live: the portal keeps the existing binding, so the file's trigger is only a first-bind hint. Release plumbing for the second binary is done (`overlay.SETTINGS`); not yet run as a real tagged release. The tray menu is down to Show captions, Listen to, Recent dictations, the dictation key, Settings…, Start at login and Quit; the window does the rest. IPC requests can answer (`ipc::Reply`): `shortcuts` returns the bound triggers as JSON for the Shortcuts page, and `reload` refuses a language change mid-dictation and writes `language.json` back. The window runs with `vsync: false`: with vsync, a swap waited on a frame callback KWin held back and the window stopped answering pings ("Not Responding", 2026-10-11). `gui.json` keeps its name: it is the
 settings window's file too.
 
 Asked for by the user: a GUI that floats above other applications, a tray
@@ -468,7 +468,7 @@ file". The choices that answer the issue's open questions:
   per entry; never the URL, art or track id), from `vinowhisper/playing.py`: MPRIS through
   `busctl` plus running PipeWire streams. Additive, still `vinowhisper-session/1`. The
   summary's `_Playing: …_` line is written by code and never shown to the model.
-- `pause_media` in `gui.json` (Speech page, off by default): the tray pauses MPRIS players
+- `pause_media` in `gui.json` (Dictation page, off by default): the tray pauses MPRIS players
   that are `Playing` at the dictation key's press and plays only those still `Paused`
   afterwards (`tray/src/media.rs`, one worker thread).
 - Both ran against fake MPRIS players on a real session bus in a container. **Neither has
@@ -510,7 +510,7 @@ table in `docs/tray.md`, "A personal vocabulary".
   `export_whisper.py` exits non-zero on an fp16 mismatch (INT8 only warns; the server
   loads fp16 on the NPU too). `vinowhisper-whisper` deletes and counts the step exports,
   and `present` still means a pipeline export.
-- `smart_spacing` in `gui.json` (Speech page, off by default): a space before a
+- `smart_spacing` in `gui.json` (Dictation page, off by default): a space before a
   dictation whose key press comes within 30 s of the last successful paste
   (`dictation::Spacing`). A guess, since focus is invisible. Unit tests only.
 

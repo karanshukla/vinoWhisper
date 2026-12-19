@@ -5,7 +5,7 @@ use vino_ui::egui_kittest::kittest::{NodeT, Queryable};
 
 // `show` reads, writes and spawns nothing, and no test presses a button that runs the tray or
 // vinowhisper-cleanup.
-// The vocabulary is the last row on the Speech page.
+// The vocabulary is the last row on the Dictation page.
 const TALL_ENOUGH_FOR_THE_LAST_ROW: f32 = 1000.0;
 // At `WIDE`.
 const FIRST_ZOOM_THAT_FOLDS_THE_SIDEBAR: f32 = 1.5;
@@ -259,12 +259,12 @@ fn the_speech_page_names_its_controls() {
     harness.get_by_role_and_label(Role::ComboBox, "Speech model");
     harness.get_by_role_and_label(Role::ComboBox, "Language");
     harness.get_by_role_and_label(Role::Switch, "Translate to English");
-    harness.get_by_role_and_label(Role::Heading, "Dictation");
+    assert!(harness.query_by_label("Pause media").is_none());
 }
 
 #[test]
 fn pausing_media_is_a_switch_that_is_off_and_marks_the_settings_to_save() {
-    let mut harness = harness(Page::Speech, WIDE);
+    let mut harness = harness(Page::Dictation, WIDE);
     harness.run();
     let switch = harness.get_by_role_and_label(Role::Switch, "Pause media");
     assert_eq!(switch.accesskit_node().toggled(), Some(Toggled::False));
@@ -275,7 +275,7 @@ fn pausing_media_is_a_switch_that_is_off_and_marks_the_settings_to_save() {
 
 #[test]
 fn spacing_between_dictations_is_a_switch_that_is_off_until_asked_for() {
-    let mut harness = harness(Page::Speech, WIDE);
+    let mut harness = harness(Page::Dictation, WIDE);
     harness.run();
     let switch = harness.get_by_role_and_label(Role::Switch, "Space between dictations");
     assert_eq!(switch.accesskit_node().toggled(), Some(Toggled::False));
@@ -285,7 +285,7 @@ fn spacing_between_dictations_is_a_switch_that_is_off_until_asked_for() {
 }
 
 fn vocabulary_harness(name: &str) -> Harness<'static, Under> {
-    let mut harness = harness(Page::Speech, WIDE);
+    let mut harness = harness(Page::Dictation, WIDE);
     harness.set_size(egui::vec2(WIDE, TALL_ENOUGH_FOR_THE_LAST_ROW));
     let path = harness.state().window.apps_data.join(name);
     let _ = std::fs::remove_file(&path);
@@ -1020,7 +1020,7 @@ fn the_app_menu_switch_adds_and_removes_the_sessions_entry() {
 fn a_full_screen_window_puts_a_page_s_groups_in_two_columns() {
     for (page, left, right) in [
         (Page::Captions, "Overlay", "Listening"),
-        (Page::Speech, "Recognition", "Dictation"),
+        (Page::Dictation, "Behaviour", "Vocabulary"),
         (Page::Cleanup, "Dictation cleanup", "SmolLM3-3B"),
         (Page::Sessions, "Summaries", "Saved sessions"),
     ] {

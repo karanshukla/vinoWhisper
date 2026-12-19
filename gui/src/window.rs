@@ -20,6 +20,7 @@ use vinowhisper_settings::{
 mod captions_page;
 mod cleanup_page;
 mod controls;
+mod dictation_page;
 mod labels;
 mod models;
 mod sessions_page;
@@ -34,16 +35,18 @@ enum Page {
     Shortcuts,
     Captions,
     Speech,
+    Dictation,
     Cleanup,
     Sessions,
     About,
 }
 
 impl Page {
-    const ALL: [Page; 6] = [
+    const ALL: [Page; 7] = [
         Page::Shortcuts,
         Page::Captions,
         Page::Speech,
+        Page::Dictation,
         Page::Cleanup,
         Page::Sessions,
         Page::About,
@@ -64,6 +67,7 @@ impl Page {
             Page::Shortcuts => "Shortcuts",
             Page::Captions => "Captions",
             Page::Speech => "Speech",
+            Page::Dictation => "Dictation",
             Page::Cleanup => "Cleanup",
             Page::Sessions => "Sessions",
             Page::About => vino_ui::about::TITLE,
@@ -73,7 +77,9 @@ impl Page {
     fn max_width(self) -> f32 {
         match self {
             Page::Shortcuts | Page::About => widgets::CONTENT_MAX,
-            Page::Captions | Page::Speech | Page::Cleanup | Page::Sessions => widgets::WIDE_MAX,
+            Page::Captions | Page::Speech | Page::Dictation | Page::Cleanup | Page::Sessions => {
+                widgets::WIDE_MAX
+            }
         }
     }
 
@@ -81,7 +87,8 @@ impl Page {
         match self {
             Page::Shortcuts => Icon::Keyboard,
             Page::Captions => Icon::Captions,
-            Page::Speech => Icon::Mic,
+            Page::Speech => Icon::Voice,
+            Page::Dictation => Icon::Mic,
             Page::Cleanup => Icon::Cleanup,
             Page::Sessions => Icon::Sessions,
             Page::About => Icon::Info,
@@ -488,6 +495,7 @@ impl SettingsWindow {
                         Page::Shortcuts => self.shortcuts(ui),
                         Page::Captions => saved.settings = self.captions(ui),
                         Page::Speech => saved.speech = self.speech(ui),
+                        Page::Dictation => self.dictation(ui),
                         Page::Cleanup => self.cleanup(ui),
                         Page::Sessions => self.sessions(ui),
                         Page::About => vino_ui::about::page_with_updates(ui, &mut self.updater),

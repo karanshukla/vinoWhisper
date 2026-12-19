@@ -389,7 +389,7 @@ impl App {
             Command::ClearRecent => self.recent.clear(),
             Command::ConfigureShortcut => self.shortcut.configure(),
             Command::OpenSettings => self.open_settings(&[]),
-            Command::OpenVocabulary => self.open_settings(&["--page".into(), "speech".into()]),
+            Command::OpenVocabulary => self.open_settings(&["--page".into(), "dictation".into()]),
             Command::SetAutostart(enabled) => self.set_autostart(enabled),
             Command::AutostartSet(Ok(enabled)) => self.autostart = enabled,
             Command::AutostartSet(Err(err)) => {
