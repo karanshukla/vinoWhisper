@@ -1,3 +1,4 @@
+use super::list::{TILE, TILE_GAP};
 use super::*;
 
 impl SessionsWindow {
@@ -25,9 +26,12 @@ impl SessionsWindow {
                         ImportEvent::Progress {
                             position_s,
                             duration_s,
+                            finding_speakers,
                         } => {
                             import.position_s = position_s;
                             import.duration_s = duration_s;
+                            import.finding_speakers = finding_speakers;
+                            import.labels_speakers |= finding_speakers;
                         }
                         ImportEvent::Warning(what) => import.warnings.push(what),
                         ImportEvent::Done(_) | ImportEvent::Failed(_) => {}
@@ -71,33 +75,7 @@ impl SessionsWindow {
                 a11y::live(&widgets::small(ui, "Waiting for file dialog…"));
                 return;
             }
-            let text = if import.cancelled {
-                format!("Stopping {}.", import.name)
-            } else {
-                match import.duration_s {
-                    Some(total) => format!(
-                        "Transcribing {}: {} of {}.",
-                        import.name,
-                        sessions::stamp(import.position_s as u64),
-                        sessions::stamp(total as u64)
-                    ),
-                    None => format!(
-                        "Transcribing {}: {} elapsed.",
-                        import.name,
-                        sessions::stamp(import.position_s as u64)
-                    ),
-                }
-            };
-            let cancel = widgets::banner(ui, Tone::Info, &text, |ui| {
-                let cancel = ui
-                    .add_enabled(!import.cancelled, Button::ghost("Cancel").small())
-                    .clicked();
-                let roomy = !is_narrow(ui.ctx());
-                if let Some(total) = import.duration_s.filter(|total| roomy && *total > 0.0) {
-                    widgets::progress(ui, (import.position_s / total) as f32, 96.0);
-                }
-                cancel
-            });
+            let cancel = under_way(ui, import);
             if cancel {
                 self.cancel_import();
             }
@@ -147,4 +125,77 @@ impl SessionsWindow {
             state.import_warnings.clear();
         }
     }
+}
+
+fn under_way(ui: &mut egui::Ui, import: &Import) -> bool {
+    widgets::card(ui, |ui| {
+        let cancel = ui
+            .horizontal(|ui| {
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    let cancel = ui
+                        .add_enabled(!import.cancelled, Button::ghost("Cancel").small())
+                        .clicked();
+                    ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                        widgets::file_tile(ui, Icon::Waveform, TILE);
+                        ui.add_space(TILE_GAP - ui.spacing().item_spacing.x);
+                        ui.vertical(|ui| import_text(ui, import));
+                    });
+                    cancel
+                })
+                .inner
+            })
+            .inner;
+        if let Some(total) = import.duration_s.filter(|total| *total > 0.0) {
+            ui.add_space(10.0);
+            let width = ui.available_width();
+            widgets::progress(ui, (import.position_s / total) as f32, width);
+        }
+        cancel
+    })
+}
+
+fn import_text(ui: &mut egui::Ui, import: &Import) {
+    ui.spacing_mut().item_spacing.y = 2.0;
+    let name = RichText::new(&import.name).family(theme::semibold());
+    ui.add(egui::Label::new(name).truncate())
+        .on_hover_text(&import.name);
+    // Wrapped, so a narrow window puts the time on a line of its own.
+    ui.horizontal_wrapped(|ui| {
+        // Apart from the time, or a screen reader would read out every tick.
+        a11y::live(&widgets::small(ui, stage(import)));
+        if let Some(time) = time_through(import) {
+            let p = theme::palette(ui.ctx());
+            let time = RichText::new(time).size(12.5).color(p.muted);
+            ui.add(egui::Label::new(time).extend());
+        }
+    });
+}
+
+fn stage(import: &Import) -> &'static str {
+    match import {
+        Import {
+            cancelled: true, ..
+        } => "Stopping…",
+        Import {
+            finding_speakers: true,
+            ..
+        } => "Step 1 of 2: finding speakers",
+        Import {
+            labels_speakers: true,
+            ..
+        } => "Step 2 of 2: transcribing",
+        Import { position_s, .. } if *position_s > 0.0 => "Transcribing",
+        _ => "Starting…",
+    }
+}
+
+fn time_through(import: &Import) -> Option<String> {
+    if import.cancelled || import.position_s <= 0.0 {
+        return None;
+    }
+    let at = sessions::stamp(import.position_s as u64);
+    Some(match import.duration_s {
+        Some(total) => format!("{at} of {}", sessions::stamp(total as u64)),
+        None => format!("{at} done"),
+    })
 }

@@ -344,6 +344,7 @@ impl SessionsWindow {
             Some(last) => 24.0 + 7.5 * sessions::stamp(last).len() as f32,
             None => 0.0,
         };
+        let mut last_speaker = None;
         for (index, paragraph) in paragraphs.iter().enumerate() {
             let is_header = index == 0 && paragraph.start_s.is_none();
             if is_header {
@@ -357,6 +358,12 @@ impl SessionsWindow {
                 Some((stamp, words)) => (stamp.trim_start_matches('['), words),
                 None => ("", paragraph.text.as_str()),
             };
+            let (speaker, words) = sessions::speaker(words);
+            let takes_over = speaker != last_speaker;
+            if takes_over && last_speaker.is_some() {
+                ui.add_space(12.0);
+            }
+            last_speaker = speaker;
             let shown = egui::Frame::NONE
                 .fill(if marked { p.tint } else { Color32::TRANSPARENT })
                 .corner_radius(8.0)
@@ -383,7 +390,31 @@ impl SessionsWindow {
                         let used = ui.cursor().left() - from;
                         ui.add_space((gutter - used).max(0.0));
                         let words = RichText::new(words).size(15.0).line_height(Some(LINE));
-                        ui.add(egui::Label::new(words).wrap());
+                        let Some(speaker) = speaker else {
+                            ui.add(egui::Label::new(words).wrap());
+                            return;
+                        };
+                        let color = speaker_color(ui, speaker);
+                        ui.add_space(SPEAKER_BAR + SPEAKER_BAR_GAP);
+                        let said = ui.vertical(|ui| {
+                            ui.spacing_mut().item_spacing.y = 0.0;
+                            if takes_over {
+                                let name = RichText::new(speaker.name())
+                                    .family(theme::semibold())
+                                    .size(13.5)
+                                    .line_height(Some(LINE))
+                                    .color(color);
+                                ui.label(name);
+                            }
+                            ui.add(egui::Label::new(words).wrap());
+                        });
+                        let said = said.response.rect;
+                        let left = said.left() - SPEAKER_BAR - SPEAKER_BAR_GAP;
+                        let bar = egui::Rect::from_min_size(
+                            egui::pos2(left, said.top() + 3.0),
+                            egui::vec2(SPEAKER_BAR, said.height() - 6.0),
+                        );
+                        ui.painter().rect_filled(bar, SPEAKER_BAR / 2.0, color);
                     });
                 });
             if marked && !state.viewer.jumped_to_stamp {
@@ -395,6 +426,35 @@ impl SessionsWindow {
 }
 
 const LINE: f32 = 24.0;
+const SPEAKER_BAR: f32 = 3.0;
+const SPEAKER_BAR_GAP: f32 = 12.0;
+
+// (pinned by `sessions_window::tests::every_speaker_colour_can_be_read_on_the_page`)
+pub(super) const SPEAKERS_ON_DARK: [Color32; 6] = [
+    Color32::from_rgb(0x6e, 0xa8, 0xfe),
+    Color32::from_rgb(0xf0, 0xb4, 0x5e),
+    Color32::from_rgb(0x56, 0xcc, 0x78),
+    Color32::from_rgb(0xf2, 0x8b, 0xb8),
+    Color32::from_rgb(0xb3, 0x8c, 0xf0),
+    Color32::from_rgb(0x4f, 0xcf, 0xd3),
+];
+pub(super) const SPEAKERS_ON_LIGHT: [Color32; 6] = [
+    Color32::from_rgb(0x25, 0x5f, 0xc4),
+    Color32::from_rgb(0x9a, 0x5b, 0x00),
+    Color32::from_rgb(0x1a, 0x7a, 0x42),
+    Color32::from_rgb(0xb8, 0x32, 0x73),
+    Color32::from_rgb(0x7b, 0x4f, 0xd0),
+    Color32::from_rgb(0x0b, 0x76, 0x7c),
+];
+
+fn speaker_color(ui: &egui::Ui, speaker: sessions::Speaker) -> Color32 {
+    let colors = if ui.visuals().dark_mode {
+        SPEAKERS_ON_DARK
+    } else {
+        SPEAKERS_ON_LIGHT
+    };
+    colors[speaker.index() % colors.len()]
+}
 
 // A line with a stamp in it is laid out as a row of widgets, which is taller.
 fn first_line_height(ui: &egui::Ui, line: &str) -> f32 {

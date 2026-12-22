@@ -274,6 +274,18 @@ fn pausing_media_is_a_switch_that_is_off_and_marks_the_settings_to_save() {
 }
 
 #[test]
+fn labelling_speakers_is_a_switch_that_is_off_until_asked_for() {
+    let mut harness = harness(Page::Sessions, WIDE);
+    harness.run();
+    let switch = harness.get_by_role_and_label(Role::Switch, "Label speakers");
+    assert_eq!(switch.accesskit_node().toggled(), Some(Toggled::False));
+    switch.click();
+    harness.run();
+    assert!(harness.state().window.settings.label_speakers);
+    assert!(harness.state().saved.settings);
+}
+
+#[test]
 fn spacing_between_dictations_is_a_switch_that_is_off_until_asked_for() {
     let mut harness = harness(Page::Dictation, WIDE);
     harness.run();

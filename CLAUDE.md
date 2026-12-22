@@ -122,7 +122,7 @@ tray and window: `docs/development.md`.
   pin past the cap makes uv fall back to an optimum that can't start. It lifts when `generate()` passes on an NPU.
 - `requires-python` stays below 3.14, which breaks optimum's config classes.
 - Downloads are pinned by revision and per-file SHA-256 (`model_sources.json`, `cleanup_model.json`,
-  `canary_model.json`, `vad_model.json`, `echo_model.json`). Change the revision and the hashes together. Exports
+  `canary_model.json`, `vad_model.json`, `speaker_models.json`, `echo_model.json`). Change the revision and the hashes together. Exports
   are checked for completeness and known-bad toolchains only (`export_checks.json`).
 - `convert_model.sh` takes `--out`. Setting `OUT_DIR` in the environment is ignored, and the export overwrites the
   real model directory.

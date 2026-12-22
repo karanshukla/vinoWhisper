@@ -333,8 +333,8 @@ impl SessionsWindow {
     }
 }
 
-const TILE: f32 = 36.0;
-const TILE_GAP: f32 = 12.0;
+pub(super) const TILE: f32 = 36.0;
+pub(super) const TILE_GAP: f32 = 12.0;
 const ROW_OUTDENT: i8 = 10;
 
 fn best_part(entry: &sessions::Entry) -> Part {

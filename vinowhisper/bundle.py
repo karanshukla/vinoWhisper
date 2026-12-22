@@ -95,6 +95,7 @@ def new_attestation(
     file: dict | None = None,
     playing: list[dict] | None = None,
     heard_language: str | None = None,
+    speakers: int | None = None,
 ) -> dict:
     session: dict = {
         "started": started.isoformat(timespec="seconds") if started else None,
@@ -112,6 +113,9 @@ def new_attestation(
     if heard_language:
         # Auto mode (#189): the language most of the transcript was heard in.
         session["heard_language"] = heard_language
+    if speakers:
+        # How many voices the labels in the transcript tell apart (#235).
+        session["speakers"] = speakers
     return {
         "format": FORMAT,
         "generator": {"name": "vinoWhisper", "version": __version__},

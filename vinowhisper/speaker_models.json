@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "note": "What speakers.py tells voices apart with: pyannote segmentation-3.0 (MIT, sherpa-onnx's ONNX export, ungated) and WeSpeaker ResNet34 on VoxCeleb (Apache-2.0). Hashed 2026-12-22.",
+  "recorded": "2026-12-22",
+  "models": {
+    "segmentation": {
+      "repo": "csukuangfj/sherpa-onnx-pyannote-segmentation-3-0",
+      "revision": "9403a6902bb58e3d5ae8c7e77c3422de279db2e0",
+      "file": "model.onnx",
+      "sha256": "220ad67ca923bef2fa91f2390c786097bf305bceb5e261d4af67b38e938e1079",
+      "size": 5992913
+    },
+    "voice": {
+      "repo": "Wespeaker/wespeaker-voxceleb-resnet34",
+      "revision": "ff1ac5bca8ef11e90662b879aa923979e0bd277b",
+      "file": "voxceleb_resnet34.onnx",
+      "sha256": "9fea6516d7ad6bf0a76c7689f5a49b65d330fad6dde96c91bb4435ffbfe056a1",
+      "size": 26534127
+    }
+  }
+}

@@ -10,6 +10,10 @@ hand-refined — the release workflow reads its notes from here, so edits stick.
 
 ## [Unreleased]
 
+### 🚀 Features
+
+- **Speaker labels in imported files (#235).** Turn on Settings → Sessions → **Label speakers**, or pass `vinowhisper-transcribe --speakers`, and each voice gets its own `Speaker 1:`, `Speaker 2:` paragraphs. It runs on the CPU, adds about 3 minutes per hour of audio, and downloads 33 MB of models the first time.
+
 ### 🎨 Changed
 
 - **The captions and the dictation pill match the windows.** They use the same font and colours, follow the desktop's light or dark as it changes, and are less see-through. A status line that is too long ends in an ellipsis.
@@ -18,6 +22,8 @@ hand-refined — the release workflow reads its notes from here, so edits stick.
 - **New look, through vino-user-interface 0.8.0:** Material 3 Expressive shapes and spring motion. Under reduced motion nothing animates.
 - **The Sessions window groups sessions by day**, with an icon for where the audio came from. Clicking a row opens its summary, or its transcript if there is none. An untitled session is named after what was playing, the imported file or the audio source instead of its date.
 - **Transcripts keep their timestamps in a column** beside the text.
+- **Transcripts show who is speaking.** Each turn starts with a coloured name, with a bar in the same colour beside the words, for `Speaker 1` and for the `you` and `them` of a call.
+- **An import under way has its own card**, with the file name, the step it is on and a full-width progress bar.
 - **The session menus have full-width items**, with Delete set apart in red and the current **Open in** app ticked.
 
 ### 🐛 Bug Fixes

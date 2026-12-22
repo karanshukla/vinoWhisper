@@ -75,7 +75,7 @@ uv run poe security   # Bandit scan matching bandit.yml
 
 ## Packaging
 
-`[tool.setuptools] packages = ["vinowhisper", "vinoecho"]` is explicit because flat-layout auto-discovery fails with top-level `tray/`, `gui/`, and `settings/` directories. Data files bundled in the wheel include `export_checks.json`, `model_sources.json`, `cleanup_model.json`, `canary_model.json`, `vad_model.json`, `echo_model.json`, `ovfetch_release.json`, and (during release builds via `scripts/pin_tray_release.py`) `tray_release.json` and `gui_release.json`.
+`[tool.setuptools] packages = ["vinowhisper", "vinoecho"]` is explicit because flat-layout auto-discovery fails with top-level `tray/`, `gui/`, and `settings/` directories. Data files bundled in the wheel include `export_checks.json`, `model_sources.json`, `cleanup_model.json`, `canary_model.json`, `vad_model.json`, `speaker_models.json`, `echo_model.json`, `ovfetch_release.json`, and (during release builds via `scripts/pin_tray_release.py`) `tray_release.json` and `gui_release.json`.
 
 ### Flatpak packaging
 

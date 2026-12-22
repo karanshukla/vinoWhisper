@@ -16,7 +16,7 @@ Crash leftovers are bundled on the next server start; transcripts predating the 
 Convert recordings into `.vwsession` bundles without playing them back:
 
 ```bash
-vinowhisper-transcribe FILE [--model …] [--language …] [--task …] [-o DIR] [--json]
+vinowhisper-transcribe FILE [--model …] [--language …] [--task …] [--speakers] [-o DIR] [--json]
 ```
 
 You can also click **Import audio or video…** in the sessions window.
@@ -24,7 +24,28 @@ You can also click **Import audio or video…** in the sessions window.
 - **Audio decoding:** Streams via `ffmpeg`, falling back to `gst-launch-1.0`, or stdlib `wave` for 16 kHz mono WAV.
 - **Chunking and Silero VAD:** Splits at quiet pauses without overlap (`FILE_PIECE_MIN_S` to `MAX_WINDOW_S`), using Silero VAD (`vad.py`, pinned in `vad_model.json`) on CPU to split around non-speech noise and pause gaps. Falls back to RMS silence gating with a warning if VAD fails.
 - **Server checks and priority:** `--model`, `--language`, and `--task` verify the running server instead of switching models silently. Pieces send `X-Vinowhisper-Priority: background`, yield to live captions/dictation, and shrink to shorter pieces while `/health` reports `live_active`.
+- **Speaker labels (`--speakers`, or Settings → Sessions → Label speakers):** Off by default. See [below](#speaker-labels).
 - **Resilience:** Hashes the file up front, retries pieces if the server restarts, and saves nothing on cancel or silent input. `-o DIR` writes outside the managed transcripts folder.
+
+### Speaker labels
+
+`--speakers` tells the voices in a file apart and starts a labelled paragraph at each change: `[01:12] Speaker 2: …`, numbered in the order they first speak. A file with one voice gets no labels.
+
+It listens to the whole file first, on the CPU, then cuts the pieces at speaker changes as well as at pauses (`speakers.py`). The first run downloads two pinned models, 33 MB together (`speaker_models.json`): pyannote segmentation-3.0 (MIT) and WeSpeaker ResNet34 (Apache-2.0). If they can't be fetched or fail, the file still imports, without labels and with a warning.
+
+Measured 2026-12-22 on three AMI meetings of four people each (14 to 25 minutes, headset mics mixed to one channel), Whisper small.en on the NPU. It found four speakers in each:
+
+| Meeting | Words given the right speaker | WER without | WER with |
+|---|---|---|---|
+| IS1009a (grouping tuned on this one) | 91.0% | 27.3% | 27.2% |
+| TS3003a | 98.5% | 21.0% | 21.2% |
+| ES2004a | 96.3% | 23.8% | 24.9% |
+
+The first column counts only words the transcript got right. The WERs are high because people talk over each other, and Whisper writes down one of them. Finding the speakers takes about 3 minutes per hour of audio.
+
+- People talking at once are labelled as one of them, and an interjection under a second stays with whoever is speaking.
+- Two people sharing one laptop mic, and real call recordings, are not measured.
+- Live captions have no speaker labels beyond `you` and `them`, and a saved live session can't be labelled later because it keeps no audio.
 
 ## Bundle format (`.vwsession`)
 
@@ -60,6 +81,7 @@ attestation.json   provenance metadata and file hashes
 Attestation records unsigned provenance and SHA-256 digests verifiable with `vinowhisper-session verify`. Optional `session` fields:
 
 - **`file` (imported files):** `{name, sha256, bytes}` with `source` set to the filename.
+- **`speakers` (files imported with `--speakers`):** How many voices the transcript tells apart. The summary states the count from here, never from the model.
 - **`heard_language`:** Majority detected language in Whisper `--language auto` mode.
 - **`playing` (live system audio):** Active MPRIS players (via `busctl`) and PipeWire streams (`app`, `title`, `artist` only — no URLs, art, or IDs). `_Playing: …_` is inserted into summaries by code so the LLM never sees titles.
 
