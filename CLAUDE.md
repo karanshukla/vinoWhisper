@@ -117,9 +117,9 @@ tray and window: `docs/development.md`.
 - **Move `openvino`, `openvino-genai` and `openvino-tokenizers` together**, in step with vinoSpeak and vinoPop, and
   decode on the NPU before trusting a bump. CI can't see that failure.
 - **`transformers<5.4` in the export extra stays.** 5.4 stops emitting the `cache_position` tensor name that the NPU
-  static pipeline looks up, so the model loads and then can't run. optimum-intel caps transformers below 5.6, so
-  the open advisories against it can't be fixed by a bump: a Dependabot PR that raises the pin makes uv fall back
-  to an optimum that can't start. It lifts when optimum-intel supports 5.6 or later and `generate()` passes on an NPU.
+  static pipeline looks up, so the model loads and then can't run. The open advisories need up to 5.25.0, and
+  optimum-intel (2.4.1) caps transformers below 5.16, so a bump can't fix them all: a Dependabot PR that raises the
+  pin past the cap makes uv fall back to an optimum that can't start. It lifts when `generate()` passes on an NPU.
 - `requires-python` stays below 3.14, which breaks optimum's config classes.
 - Downloads are pinned by revision and per-file SHA-256 (`model_sources.json`, `cleanup_model.json`,
   `canary_model.json`, `vad_model.json`, `echo_model.json`). Change the revision and the hashes together. Exports

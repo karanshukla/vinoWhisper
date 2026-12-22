@@ -842,6 +842,15 @@ cache before the trust check; affects <= 5.8.1, no patched version listed). Also
 optimum-intel's cap, and the export never calls `load_custom_generate`. The Canary export
 runs its own transformers 5.22.2 (PEP 723) and is not in `uv.lock`.
 
+**2026-12-22: a fourth advisory, and optimum-intel's cap has moved.** Dependabot opened
+[#270](https://github.com/karanshukla/vinoWhisper/pull/270) raising transformers to 5.25.0 for
+[GHSA-p9cj-vqc4-6qf6](https://github.com/advisories/GHSA-p9cj-vqc4-6qf6) (`transformers serve`
+ignores its model pin; nothing here runs `serve`). It fails the way #24 did: `optimum-cli` dies on
+`is_tf_available`. optimum-intel 2.3.0 to 2.4.1 now allow `transformers<5.16`, so the 5.5.0 and
+5.10.0 fixes are no longer capped out, only on the broken side of the bisection. Next step: export
+with optimum-intel 2.4.1 and the newest transformers below 5.16, and run `generate()` on an NPU.
+5.25.0 needs a later optimum-intel.
+
 **2026-10-02: the default model's source is pinned and checked.** optimum-cli
 has no `--revision` (optimum-intel 2.2.0), so `vinowhisper.source` downloads
 `openai/whisper-small.en` at commit `e8727524f962` into a local directory,
