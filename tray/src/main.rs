@@ -48,6 +48,8 @@ Commands (forwarded to the running instance, starting one if needed):
                     open desktop shortcut settings
   summaries-ready   post notifications for finished session summaries
   restart           restart the running tray on this binary
+  settings          open the settings window, starting the tray with captions
+                    hidden if needed (what the app menu entry runs)
 
 Options:
   --hidden          start in the tray with captions hidden (for autostart)
@@ -69,6 +71,7 @@ language.json.";
 struct Args {
     command: Option<Request>,
     restart: bool,
+    settings: bool,
     hidden: bool,
     source: Option<Source>,
     caption: Option<PathBuf>,
@@ -112,11 +115,15 @@ impl Args {
                     return Err(format!("unknown option {option}"));
                 }
                 word => {
-                    if parsed.command.is_some() || parsed.restart {
+                    if parsed.command.is_some() || parsed.restart || parsed.settings {
                         return Err(format!("one command at a time, got a second: {word:?}"));
                     }
                     if word == "restart" {
                         parsed.restart = true;
+                        continue;
+                    }
+                    if word == install::SETTINGS_ARG {
+                        parsed.settings = true;
                         continue;
                     }
                     let request = Request::parse(word).filter(|request| *request != Request::Ping);
@@ -162,6 +169,9 @@ fn main() -> ExitCode {
     if args.restart {
         return run_restart();
     }
+    if args.settings {
+        return run_settings(args);
+    }
 
     let request = args.command.unwrap_or(if args.hidden {
         Request::Ping
@@ -197,6 +207,7 @@ fn main() -> ExitCode {
 
     let options = app::Options {
         visible: request != Request::Ping,
+        settings: false,
         source: args.source,
         caption: args.caption,
     };
@@ -207,6 +218,41 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+// With a tray running, the window replaces this process, so it keeps the launcher's activation
+// token and comes up focused. Otherwise the new tray opens it once it can answer the window.
+fn run_settings(args: Args) -> ExitCode {
+    if !matches!(ipc::send(Request::Ping), Err(ipc::SendError::NotRunning)) {
+        return exec_settings();
+    }
+    let options = app::Options {
+        visible: false,
+        settings: true,
+        source: args.source,
+        caption: args.caption,
+    };
+    match app::run(options) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(message) => {
+            // GNOME has no layer-shell, so no tray, but the window works there.
+            eprintln!("vinowhisper-tray: {message}");
+            exec_settings()
+        }
+    }
+}
+
+fn exec_settings() -> ExitCode {
+    use std::os::unix::process::CommandExt;
+    let command = app::settings_command();
+    let err = std::process::Command::new(&command).exec();
+    eprintln!(
+        "vinowhisper-tray: could not open {}: {err}",
+        command.display()
+    );
+    // Without the window installed, a click on the entry still does something.
+    let _ = ipc::send(Request::Show);
+    ExitCode::FAILURE
 }
 
 // (pinned by `tests::only_show_toggle_and_ping_start_a_tray`, `tests::a_request_for_a_running_tray_does_not_start_one`)
@@ -446,6 +492,20 @@ mod tests {
         assert!(args.restart && args.command.is_none());
         assert!(parse(&["restart", "show"]).is_err());
         assert!(parse(&["show", "restart"]).is_err());
+    }
+
+    #[test]
+    fn settings_is_a_command_of_its_own() {
+        let args = parse(&["--caption", "/opt/vw/caption", "settings"]).unwrap();
+        assert!(args.settings && args.command.is_none());
+        assert_eq!(args.caption, Some(PathBuf::from("/opt/vw/caption")));
+        assert!(parse(&["settings", "show"]).is_err());
+        assert!(parse(&["show", "settings"]).is_err());
+    }
+
+    #[test]
+    fn a_restart_does_not_open_the_settings_window_again() {
+        assert_eq!(relaunch_args(&["settings".to_owned()]), ["--hidden"]);
     }
 
     #[test]

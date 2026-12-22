@@ -22,7 +22,7 @@ Packagers can export `.desktop` files and icons with `vinowhisper-tray --export-
 
 ## Using the overlay
 
-Launch **vinoWhisper** from the app menu or run `vinowhisper-tray`. Clicks pass straight through the floating box to windows underneath. Pending words render dimmed, and a non-NPU fallback adds a red border.
+Launch **vinoWhisper** from the app menu to open the settings window; this also starts the tray, with captions hidden. Show the captions with the shortcut, the tray icon, the entry's **Show or Hide Captions** action or `vinowhisper-tray`. Clicks pass straight through the floating box to windows underneath. Pending words render dimmed, and a non-NPU fallback adds a red border.
 
 ### Controls
 
@@ -31,6 +31,7 @@ Launch **vinoWhisper** from the app menu or run `vinowhisper-tray`. Clicks pass 
 - **CLI commands** (forwarded to the running tray instance):
   - `vinowhisper-tray show | hide | toggle | quit | restart`
   - `vinowhisper-tray dictate | dictate-press | dictate-release`
+  - `vinowhisper-tray settings` (opens the settings window, starting the tray if needed)
   - `vinowhisper-tray reload` (reloads `gui.json` and `language.json`; exits 1 if dictating during a language switch)
   - `vinowhisper-tray shortcuts` / `configure-shortcut`
 

@@ -1,12 +1,16 @@
 use super::*;
 
-pub(super) fn spawn_settings(args: &[String]) -> std::io::Result<()> {
-    // Next to this binary first, as setup installs them, then PATH.
-    let beside = std::env::current_exe()
+// Next to this binary first, as setup installs them, then PATH.
+pub fn settings_command() -> PathBuf {
+    std::env::current_exe()
         .ok()
         .and_then(|exe| exe.parent().map(|dir| dir.join("vinowhisper-gui")))
-        .filter(|path| path.is_file());
-    let command = beside.unwrap_or_else(|| PathBuf::from("vinowhisper-gui"));
+        .filter(|path| path.is_file())
+        .unwrap_or_else(|| PathBuf::from("vinowhisper-gui"))
+}
+
+pub(super) fn spawn_settings(args: &[String]) -> std::io::Result<()> {
+    let command = settings_command();
     match std::process::Command::new(&command)
         .args(args)
         .stdin(std::process::Stdio::null())
