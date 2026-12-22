@@ -20,6 +20,8 @@
 
 ## Overlay and icon
 
+- Its look lives in vino-ui's `overlay` module; `paint.rs` only maps captions onto it. Change colours, sizes or fonts there.
+- Don't turn on egui's `system_fonts`: it loads fontconfig, a C library. vino-ui's `overlay` finds fonts with `fontdb`.
 - It is a `wlr-layer-shell` surface with an empty input region. GNOME has no layer-shell, so exit with a message there;
   don't fake it with a normal window.
 - Icons are drawn as data in `icon.rs`. Regenerate the assets with `VINOWHISPER_BLESS_ICONS=1 cargo test`; a test fails

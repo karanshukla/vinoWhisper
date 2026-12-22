@@ -1024,6 +1024,21 @@ model or variant with no entry, or an export with no readable `rt_info`, is
 replaces the lock drift test: it fails if `uv.lock` moves the export extra onto
 a known-bad toolchain.
 
+## The overlay moved to vino-ui, 2026-12-22
+
+- cosmic-text is gone (issue #260). vino-ui's `overlay` feature lays the captions and the pill out with egui and
+  fills the triangles on the CPU, straight into the shared-memory buffer. `paint.rs` only maps captions onto it.
+- eframe was not an option: winit has no layer-shell surface and needs libwayland, and the tray is a static musl
+  binary. egui itself is pure Rust.
+- egui's `system_fonts` feature loads fontconfig (C), so vino-ui looks for a missing character's font with
+  `fontdb`, on first need. cosmic-text read every system font at startup.
+- Measured 2026-12-22 on the linuxlab VM, musl release builds, captions showing: resident memory 14 MB (1.11.2:
+  32 MB), binary 10.8 MB (1.11.2: 8.3 MB; egui and the bundled fonts are the difference).
+- The theme comes from the Settings portal on a connection of its own, because the portal refuses to register an app
+  id on a connection that has already made another call. A portal with no `color-scheme` yet answers NotFound and
+  still signals later changes, so that error must not end the watch.
+- egui does not reorder right-to-left text. cosmic-text did.
+
 ## Known gotchas
 
 - **NPU static-pipeline requirement, three real bugs found getting there.**

@@ -90,7 +90,7 @@ Release builds stamp `VINOWHISPER_VERSION` into Rust binaries (`settings/src/ver
 
 ## Overlay Rust dependencies
 
-`tray/Cargo.toml` uses pure-Rust crates (`smithay-client-toolkit`, `cosmic-text`, `ksni`, `vino-ui`, `ashpd`, `rustix`) so `vinowhisper-tray` links only libc with no Wayland, XKB, or fontconfig C libraries. `rust-version = "1.95"` is set by `vino-ui`.
+`tray/Cargo.toml` uses pure-Rust crates (`smithay-client-toolkit`, `ksni`, `vino-ui` with its `overlay` feature, `ashpd`, `rustix`) so `vinowhisper-tray` links only libc with no Wayland, XKB, or fontconfig C libraries. `rust-version = "1.95"` is set by `vino-ui`.
 
 ## Shell completion
 
