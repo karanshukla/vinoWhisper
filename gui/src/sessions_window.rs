@@ -7,7 +7,7 @@ use vino_ui::a11y;
 use vino_ui::eframe::egui::{self, Align, Color32, Layout, RichText};
 use vino_ui::icons::Icon;
 use vino_ui::theme;
-use vino_ui::widgets::{self, Button, ButtonKind, ChipKind, Tone};
+use vino_ui::widgets::{self, Button, ButtonKind, ChipKind, MenuItem, Tone};
 
 use crate::forward;
 use crate::sessions::{
