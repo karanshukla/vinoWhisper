@@ -112,8 +112,8 @@ impl App {
             return;
         };
         let painter = &mut self.painter;
-        render(&mut self.pool, pill, |canvas, scale| {
-            painter.paint_pill(canvas, scale, &content);
+        render(&mut self.pool, pill, |frame| {
+            painter.paint_pill(frame, &content);
         });
     }
 
@@ -122,8 +122,8 @@ impl App {
             return;
         };
         let (painter, size, captions) = (&mut self.painter, self.settings.size, &self.captions);
-        render(&mut self.pool, overlay, |canvas, scale| {
-            painter.paint(canvas, scale, size, captions);
+        render(&mut self.pool, overlay, |frame| {
+            painter.paint(frame, size, captions);
         });
     }
 
@@ -147,7 +147,7 @@ impl App {
     }
 }
 
-pub(super) fn render(pool: &mut SlotPool, overlay: &Overlay, paint: impl FnOnce(&mut Canvas, f32)) {
+pub(super) fn render(pool: &mut SlotPool, overlay: &Overlay, paint: impl FnOnce(Frame)) {
     if !overlay.configured || overlay.width == 0 || overlay.height == 0 {
         return;
     }
@@ -166,8 +166,12 @@ pub(super) fn render(pool: &mut SlotPool, overlay: &Overlay, paint: impl FnOnce(
             return;
         }
     };
-    let mut canvas = Canvas::new(pixels, width, height);
-    paint(&mut canvas, scale as f32);
+    paint(Frame {
+        pixels,
+        width,
+        height,
+        scale: scale as f32,
+    });
 
     let surface = overlay.layer.wl_surface();
     match &overlay.viewport {

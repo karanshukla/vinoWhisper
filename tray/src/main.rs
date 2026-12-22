@@ -1,5 +1,6 @@
 mod announce;
 mod app;
+mod appearance;
 mod captions;
 mod dictation;
 mod dictator;

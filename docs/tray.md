@@ -172,12 +172,14 @@ vinowhisper-tray ──spawns──> vinowhisper-caption --json ──HTTP──
 ```
 
 - **Roll-up lines (`tray/src/rollup.rs`):** Advances the top line only onto confirmed words so dimmed pending words do not shift existing lines up and down; hides pending words while translating from non-English languages.
+- **Drawing (`tray/src/paint.rs`):** The caption card and dictation pill are vino-ui's `overlay` widgets, laid out by egui and drawn on the CPU into the Wayland buffer. System fonts load only when a caption has a character Inter lacks.
+- **Light and dark (`tray/src/appearance.rs`):** Follows the Settings portal's `color-scheme` live, and stays dark without a portal. `VINO_UI_THEME=light|dark` overrides it.
 - **Process lifecycle:** Stopping captions sends `SIGINT` so pending words flush; `PR_SET_PDEATHSIG` ensures children exit if the tray crashes.
 - **Single-instance socket:** Secondary invocations forward over `$XDG_RUNTIME_DIR/vinowhisper-tray.sock` with `SO_PEERCRED` UID checks.
 
 ## Why Rust
 
-`PySide6-Essentials` adds heavy wheel dependencies and Fedora's system `PyGObject` targets Python 3.14. Using pure-Rust crates (`smithay-client-toolkit`, `cosmic-text`, `ksni`, `ashpd`) produces a standalone libc-only binary that renders directly into Wayland SHM buffers with zero Python runtime dependencies.
+`PySide6-Essentials` adds heavy wheel dependencies and Fedora's system `PyGObject` targets Python 3.14. Using pure-Rust crates (`smithay-client-toolkit`, `vino-ui`, `ksni`, `ashpd`) produces a standalone libc-only binary that renders directly into Wayland SHM buffers with zero Python runtime dependencies.
 
 ## The icon
 

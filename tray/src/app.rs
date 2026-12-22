@@ -32,6 +32,7 @@ use smithay_client_toolkit::shell::wlr_layer::{
 use smithay_client_toolkit::shm::slot::SlotPool;
 use smithay_client_toolkit::shm::{Shm, ShmHandler};
 use smithay_client_toolkit::{delegate_registry, registry_handlers};
+use vino_ui::egui::Theme;
 
 mod dictating;
 mod settings_window;
@@ -43,6 +44,7 @@ use settings_window::{open_settings_window, spawn_settings};
 use surface::Overlay;
 
 use crate::announce;
+use crate::appearance;
 use crate::captions::{Captions, Phase};
 use crate::dictation::{Action, Dictation, Recent, Spacing};
 use crate::dictator::Dictator;
@@ -50,10 +52,9 @@ use crate::idle::{self, IdleTimer};
 use crate::install;
 use crate::ipc::{self, Request};
 use crate::media::Media;
-use crate::paint::{self, Painter};
+use crate::paint::{self, Frame, Painter};
 use crate::portal::Portal;
 use crate::protocol::{Dictate, Event};
-use crate::raster::Canvas;
 use crate::session::{self, Session};
 use crate::settings::{Position, Settings, Source, Speech};
 use crate::shortcut::{self, Shortcut};
@@ -82,6 +83,7 @@ pub enum Command {
     Hide,
     Toggle,
     Quit,
+    Theme(Theme),
     Reload(mpsc::Sender<ipc::Reply>),
     QueryShortcuts(mpsc::Sender<ipc::Reply>),
     SetSource(Source),
@@ -226,6 +228,9 @@ pub fn run(options: Options) -> Result<(), String> {
     let settings = Settings::load();
     let shortcut = Shortcut::spawn(settings.shortcut.clone(), tx.clone());
     let portal = Portal::spawn(tx.clone(), settings.typing_idle_minutes);
+    appearance::follow(tx.clone());
+    let mut painter = Painter::new();
+    painter.set_theme(appearance::before_the_portal_answers());
     let mut app = App {
         registry: RegistryState::new(&globals),
         outputs: OutputState::new(&globals, &qh),
@@ -237,7 +242,7 @@ pub fn run(options: Options) -> Result<(), String> {
         qh,
         overlay: None,
         pill: None,
-        painter: Painter::new(),
+        painter,
         captions: Captions::new(),
         ticking: false,
         settings,
@@ -382,6 +387,11 @@ impl App {
             Command::Toggle if self.visible => self.hide(),
             Command::Toggle => self.show(),
             Command::Quit => self.quit(),
+            Command::Theme(theme) => {
+                self.painter.set_theme(theme);
+                self.draw();
+                self.draw_pill();
+            }
             Command::Reload(answer) => {
                 let _ = answer.send(self.reload());
             }

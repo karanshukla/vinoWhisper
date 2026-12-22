@@ -41,18 +41,6 @@ impl<'a> Canvas<'a> {
         }
     }
 
-    pub fn width(&self) -> u32 {
-        self.width
-    }
-
-    pub fn height(&self) -> u32 {
-        self.height
-    }
-
-    pub fn clear(&mut self) {
-        self.pixels.fill(0);
-    }
-
     pub fn blend(&mut self, x: i32, y: i32, color: Rgba, coverage: f32) {
         if x < 0 || y < 0 || x as u32 >= self.width || y as u32 >= self.height {
             return;
@@ -82,16 +70,6 @@ impl<'a> Canvas<'a> {
         self.cover(rect, color, |x, y| {
             rounded_coverage(x, y, rect, radius) - rounded_coverage(x, y, inner, inner_radius)
         });
-    }
-
-    pub fn fill_circle(&mut self, cx: f32, cy: f32, radius: f32, color: Rgba) {
-        let rect = Rect {
-            x0: cx - radius,
-            y0: cy - radius,
-            x1: cx + radius,
-            y1: cy + radius,
-        };
-        self.fill_rounded(rect, radius, color);
     }
 
     fn cover(&mut self, rect: Rect, color: Rgba, coverage: impl Fn(f32, f32) -> f32) {
