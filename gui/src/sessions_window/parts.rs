@@ -46,27 +46,3 @@ pub(super) fn stamp_pill(ui: &mut egui::Ui, seconds: u64) -> egui::Response {
             sessions::stamp(seconds)
         ))
 }
-
-// Read as "Sessions (12)".
-pub(super) fn section(ui: &mut egui::Ui, title: &str, n: usize) {
-    let p = theme::palette(ui.ctx());
-    ui.add_space(14.0);
-    let name = format!("{title} ({n})");
-    let shown = ui
-        .horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 6.0;
-            let caps = ui.label(
-                RichText::new(title.to_uppercase())
-                    .size(12.0)
-                    .family(theme::semibold())
-                    .extra_letter_spacing(0.7)
-                    .color(p.muted),
-            );
-            a11y::decorative(ui, caps.id);
-            let count = ui.label(RichText::new(n.to_string()).size(12.0).color(p.muted));
-            a11y::decorative(ui, count.id);
-        })
-        .response;
-    a11y::heading(&shown, &name, 2);
-    ui.add_space(6.0);
-}

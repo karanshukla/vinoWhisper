@@ -31,7 +31,7 @@ impl SessionsWindow {
         let title = entry.as_ref().and_then(|e| e.title.clone());
         let name = match (&title, &entry) {
             (Some(title), _) => title.clone(),
-            (None, Some(entry)) => entry.when(),
+            (None, Some(entry)) => entry.label(),
             (None, None) => target
                 .path
                 .file_name()
@@ -40,16 +40,12 @@ impl SessionsWindow {
         };
         ui.add_space(8.0);
         const ACTIONS_BREAK: f32 = 720.0;
+        const TITLE_AND_SUBTITLE: f32 = 46.0;
         let has_summary = entry.as_ref().is_none_or(|e| e.summary);
         let can_open = target.part == Part::Transcript || has_summary;
         let subtitle = entry.as_ref().map(|entry| {
-            let mut facts = Vec::new();
-            if title.is_some() {
-                facts.push(entry.when());
-            }
-            facts.extend(entry.length());
-            facts.extend(entry.source.clone());
-            facts.extend(entry.playing.clone());
+            let mut facts = vec![entry.when()];
+            facts.extend(entry.facts());
             facts.join(" · ")
         });
         let draw_title = |ui: &mut egui::Ui| {
@@ -77,8 +73,11 @@ impl SessionsWindow {
             });
         };
         if ui.available_width() >= ACTIONS_BREAK {
-            ui.horizontal(|ui| {
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            // Tall enough for both lines: a row the buttons' height clips the second
+            // (pinned by `sessions_window::tests::the_viewer_s_subtitle_is_not_clipped`).
+            let size = egui::vec2(ui.available_width(), TITLE_AND_SUBTITLE);
+            ui.allocate_ui_with_layout(size, Layout::right_to_left(Align::Center), |ui| {
+                ui.scope(|ui| {
                     if ui.add(Button::secondary("Show in folder")).clicked() {
                         sessions::show_in_folder(&target.path);
                     }
@@ -311,7 +310,7 @@ impl SessionsWindow {
                 SummaryLine::Bullet(item) => {
                     ui.horizontal_top(|ui| {
                         ui.spacing_mut().item_spacing.x = 10.0;
-                        ui.label(RichText::new("•").size(15.0).color(p.muted));
+                        bullet(ui, first_line_height(ui, &item), p.muted);
                         ui.vertical(|ui| {
                             self.stamped(ui, target, &item, false);
                         });
@@ -341,39 +340,23 @@ impl SessionsWindow {
         let wanted = target
             .at_s
             .and_then(|at| sessions::paragraph_at(&paragraphs, at));
+        let gutter = match paragraphs.last().and_then(|last| last.start_s) {
+            Some(last) => 24.0 + 7.5 * sessions::stamp(last).len() as f32,
+            None => 0.0,
+        };
         for (index, paragraph) in paragraphs.iter().enumerate() {
             let is_header = index == 0 && paragraph.start_s.is_none();
             if is_header {
                 continue;
             }
             let marked = Some(index) == wanted;
-            let mut job = egui::text::LayoutJob::default();
-            job.wrap.max_width = ui.available_width() - 20.0;
-            let body = egui::TextFormat {
-                font_id: egui::FontId::proportional(15.0),
-                color: p.text,
-                line_height: Some(24.0),
-                ..Default::default()
-            };
             let stamped = paragraph
                 .start_s
                 .and_then(|_| paragraph.text.split_once("] "));
-            let words = match stamped {
-                Some((stamp, words)) => {
-                    job.append(
-                        &format!("{stamp}] "),
-                        0.0,
-                        egui::TextFormat {
-                            font_id: egui::FontId::monospace(12.5),
-                            color: p.muted,
-                            ..body.clone()
-                        },
-                    );
-                    words
-                }
-                None => paragraph.text.as_str(),
+            let (stamp, words) = match stamped {
+                Some((stamp, words)) => (stamp.trim_start_matches('['), words),
+                None => ("", paragraph.text.as_str()),
             };
-            job.append(words, 0.0, body);
             let shown = egui::Frame::NONE
                 .fill(if marked { p.tint } else { Color32::TRANSPARENT })
                 .corner_radius(8.0)
@@ -386,7 +369,22 @@ impl SessionsWindow {
                     bottom: 0,
                 })
                 .show(ui, |ui| {
-                    ui.add(egui::Label::new(job).wrap());
+                    ui.horizontal_top(|ui| {
+                        ui.spacing_mut().item_spacing.x = 0.0;
+                        let from = ui.cursor().left();
+                        if !stamp.is_empty() {
+                            let stamp = RichText::new(stamp)
+                                .monospace()
+                                .size(12.5)
+                                .line_height(Some(LINE))
+                                .color(if marked { p.accent } else { p.muted });
+                            ui.label(stamp);
+                        }
+                        let used = ui.cursor().left() - from;
+                        ui.add_space((gutter - used).max(0.0));
+                        let words = RichText::new(words).size(15.0).line_height(Some(LINE));
+                        ui.add(egui::Label::new(words).wrap());
+                    });
                 });
             if marked && !state.viewer.jumped_to_stamp {
                 shown.response.scroll_to_me(Some(Align::TOP));
@@ -394,4 +392,24 @@ impl SessionsWindow {
             }
         }
     }
+}
+
+const LINE: f32 = 24.0;
+
+// A line with a stamp in it is laid out as a row of widgets, which is taller.
+fn first_line_height(ui: &egui::Ui, line: &str) -> f32 {
+    let stamped = sessions::pieces(line)
+        .iter()
+        .any(|piece| matches!(piece, Piece::Stamp(_)));
+    if stamped {
+        ui.spacing().interact_size.y
+    } else {
+        ui.fonts_mut(|fonts| fonts.row_height(&egui::FontId::proportional(15.0)))
+    }
+}
+
+fn bullet(ui: &mut egui::Ui, line: f32, color: Color32) {
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(6.0, line), egui::Sense::hover());
+    a11y::decorative(ui, response.id);
+    ui.painter().circle_filled(rect.center(), 2.5, color);
 }

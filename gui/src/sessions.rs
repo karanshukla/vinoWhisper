@@ -98,6 +98,60 @@ pub struct Entry {
 /// The length of an RFC 3339 time cut to the minute, `2026-10-27T14:05`.
 const TO_THE_MINUTE: usize = 16;
 
+pub fn length(seconds: u64) -> String {
+    if seconds >= 3600 {
+        format!("{} h {:02} min", seconds / 3600, (seconds % 3600) / 60)
+    } else if seconds >= 60 {
+        format!("{} min", seconds / 60)
+    } else {
+        format!("{seconds} s")
+    }
+}
+
+const WEEKDAYS: [&str; 7] = [
+    "Sunday",
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+];
+const MONTHS: [&str; 12] = [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+];
+
+/// `2026-10-27` as "Tuesday 27 October 2026".
+fn long_date(date: &str) -> Option<String> {
+    let mut parts = date.splitn(3, '-').map(|part| part.parse::<usize>().ok());
+    let (year, month, day) = (parts.next()??, parts.next()??, parts.next()??);
+    let name = MONTHS.get(month.checked_sub(1)?)?;
+    let weekday = WEEKDAYS[weekday(year, month, day)?];
+    Some(format!("{weekday} {day} {name} {year}"))
+}
+
+/// Sakamoto's method, 0 for Sunday; `month` is 1 to 12.
+fn weekday(year: usize, month: usize, day: usize) -> Option<usize> {
+    const MONTH_SHIFT: [usize; 12] = [0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4];
+    let year = if month < 3 {
+        year.checked_sub(1)?
+    } else {
+        year
+    };
+    Some((year + year / 4 - year / 100 + year / 400 + MONTH_SHIFT[month - 1] + day) % 7)
+}
+
 impl Entry {
     // (pinned by `tests::a_session_is_named_by_its_start_to_the_minute`,
     // `tests::a_session_without_a_full_start_time_is_named_by_its_file`)
@@ -110,15 +164,42 @@ impl Entry {
         }
     }
 
+    // (pinned by `tests::a_session_is_dated_by_its_weekday_and_its_time`)
+    pub fn day_and_time(&self) -> Option<(String, &str)> {
+        let (date, rest) = self.started.as_deref()?.split_once('T')?;
+        Some((long_date(date)?, rest.get(..5)?))
+    }
+
+    // (pinned by `tests::an_untitled_session_is_named_by_what_was_heard`)
+    pub fn label(&self) -> String {
+        if self.error.is_some() {
+            return self.when();
+        }
+        if let Some(name) = self.title.as_ref().or(self.playing.as_ref()) {
+            return name.clone();
+        }
+        match self.source.as_deref() {
+            Some("microphone") => "Microphone recording".to_owned(),
+            Some("system audio") => "System audio recording".to_owned(),
+            Some("microphone and system audio") => "Microphone and system audio".to_owned(),
+            Some(file) => file.to_owned(),
+            None => self.when(),
+        }
+    }
+
+    /// Length, source and what was playing, without what `label` already says.
+    pub fn facts(&self) -> Vec<String> {
+        let named = self.title.is_some() || self.playing.is_some();
+        let source = self.source.clone().filter(|_| named);
+        let playing = self.playing.clone().filter(|_| self.title.is_some());
+        [self.length(), source, playing]
+            .into_iter()
+            .flatten()
+            .collect()
+    }
+
     pub fn length(&self) -> Option<String> {
-        let seconds = self.duration_s?;
-        Some(if seconds >= 3600 {
-            format!("{} h {:02} min", seconds / 3600, (seconds % 3600) / 60)
-        } else if seconds >= 60 {
-            format!("{} min", seconds / 60)
-        } else {
-            format!("{seconds} s")
-        })
+        self.duration_s.map(length)
     }
 
     pub fn status(&self) -> &'static str {
@@ -148,6 +229,10 @@ pub struct Listing {
 impl Listing {
     pub fn working(&self) -> bool {
         self.current.is_some() || !self.queued.is_empty()
+    }
+
+    pub fn waiting(&self, entry: &Entry) -> bool {
+        self.current.as_ref() == Some(&entry.path) || self.queued.contains(&entry.path)
     }
 
     pub fn status(&self, entry: &Entry) -> &'static str {
@@ -964,6 +1049,58 @@ mod tests {
                 duration_s: None
             })
         );
+    }
+
+    #[test]
+    fn a_session_is_dated_by_its_weekday_and_its_time() {
+        let started = |started: &str| Entry {
+            started: Some(started.into()),
+            ..Entry::default()
+        };
+        for (at, day) in [
+            ("2026-10-27T14:05:12-04:00", "Tuesday 27 October 2026"),
+            ("2024-02-29T14:05:12Z", "Thursday 29 February 2024"),
+            ("2027-01-01T14:05:12Z", "Friday 1 January 2027"),
+        ] {
+            assert_eq!(
+                started(at).day_and_time(),
+                Some((day.to_owned(), "14:05")),
+                "{at}"
+            );
+        }
+        for bad in [
+            "",
+            "2026-10-27",
+            "2026-13-27T14:05",
+            "2026-10-27T1",
+            "0-1-1T14:05",
+        ] {
+            assert_eq!(started(bad).day_and_time(), None, "{bad}");
+        }
+        assert_eq!(Entry::default().day_and_time(), None);
+    }
+
+    #[test]
+    fn an_untitled_session_is_named_by_what_was_heard() {
+        let mut entry = Entry {
+            started: Some("2026-10-27T14:05:12-04:00".into()),
+            duration_s: Some(60),
+            source: Some("microphone".into()),
+            ..Entry::default()
+        };
+        assert_eq!(entry.label(), "Microphone recording");
+        assert_eq!(entry.facts(), ["1 min"]);
+        entry.source = Some("lecture.mp3".into());
+        assert_eq!(entry.label(), "lecture.mp3");
+        assert_eq!(entry.facts(), ["1 min"]);
+        entry.playing = Some("News (Chrome)".into());
+        assert_eq!(entry.label(), "News (Chrome)");
+        assert_eq!(entry.facts(), ["1 min", "lecture.mp3"]);
+        entry.title = Some("Trade talks".into());
+        assert_eq!(entry.label(), "Trade talks");
+        assert_eq!(entry.facts(), ["1 min", "lecture.mp3", "News (Chrome)"]);
+        entry.error = Some("unreadable".into());
+        assert_eq!(entry.label(), "2026-10-27 14:05");
     }
 
     #[test]

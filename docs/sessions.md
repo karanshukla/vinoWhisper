@@ -76,6 +76,8 @@ Attestation records unsigned provenance and SHA-256 digests verifiable with `vin
 
 Open with `vinowhisper-gui --sessions`, from Settings → Sessions, or enable **Show saved sessions in the app menu**.
 
+Sessions are grouped by day. Click a row to open its summary, or its transcript if it has none. In a narrow window the row's buttons are in its **More** menu.
+
 ```bash
 vinowhisper-session list [--json]
 vinowhisper-session show BUNDLE [--part transcript|summary|attestation]
