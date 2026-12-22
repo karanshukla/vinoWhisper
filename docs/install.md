@@ -135,7 +135,7 @@ Uninstall with `flatpak uninstall io.github.karanshukla.vinowhisper` (add `--del
 ## OpenVINO and `transformers` version pins
 
 - **`openvino>=2026.4.1`:** Required for the NPU static Whisper pipeline (`STATIC_PIPELINE=True`) and shared NPU compatibility with `vinoSpeak` and `vinoPop`.
-- **`transformers<5.4`:** Required in `vinowhisper[export]`. `transformers` 5.4.0+ stops emitting an internal `cache_position` tensor name that OpenVINO's static NPU decoder looks up at `generate()`, causing NPU exports to fail (stateful CPU/GPU exports are unaffected). Upgrading past 5.3.0 is also blocked because released `optimum-intel` versions cap `transformers` below 5.6; `transformers` is only used during export, never at runtime ([SECURITY.md](../SECURITY.md)).
+- **`transformers<5.4`:** Required in `vinowhisper[export]`. `transformers` 5.4.0+ stops emitting an internal `cache_position` tensor name that OpenVINO's static NPU decoder looks up at `generate()`, causing NPU exports to fail (stateful CPU/GPU exports are unaffected). `optimum-intel` also caps it (below 5.16 as of 2.4.1); `transformers` is only used during export, never at runtime ([SECURITY.md](../SECURITY.md)).
 
 ## Model export and verification
 

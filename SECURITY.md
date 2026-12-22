@@ -28,10 +28,13 @@ The exported files are not hashed. Their bytes change with every OpenVINO or opt
 
 ### Open advisories in the export toolchain
 
-`vinowhisper[export]` pins `transformers<5.4` (resolving 5.3.0) because 5.4.0+ exports a decoder that fails on the NPU. Upgrading is also blocked because released `optimum-intel` packages cap `transformers` below 5.6:
+`vinowhisper[export]` pins `transformers<5.4` (resolving 5.3.0) because 5.4.0+ exports a decoder that fails on the NPU. `optimum-intel` also caps `transformers` (below 5.16 as of 2.4.1), which rules out the last fix below on its own:
 
 - [GHSA-fgcw-684q-jj6r](https://github.com/advisories/GHSA-fgcw-684q-jj6r) (CVE-2026-5241, fixed in 5.5.0): crafted model repository can run code on load even with `trust_remote_code` disabled.
 - [GHSA-xrqw-3rrv-vx5w](https://github.com/advisories/GHSA-xrqw-3rrv-vx5w) (CVE-2026-9856, fixed in 5.10.0): crafted `tokenizer_config.json` can cause `save_pretrained()` to write outside the output directory.
+- [GHSA-p9cj-vqc4-6qf6](https://github.com/advisories/GHSA-p9cj-vqc4-6qf6) (CVE-2026-145808, fixed in 5.25.0): `transformers serve` lets clients load models other than the pinned one. vinoWhisper never runs `transformers serve`.
+
+The export also pulls in Pillow (through torchvision), which has no fixed release yet for [GHSA-rr9w-vmjp-9cg9](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9) (CVE-2026-137940): an ImageMath division can crash the process. vinoWhisper doesn't use Pillow.
 
 Nothing at runtime imports `transformers`; it runs only during one-time export. The default model uses pinned, SHA-256-verified source files. Passing `--model` with an unpinned repository bypasses source verification; only export repositories you trust.
 
