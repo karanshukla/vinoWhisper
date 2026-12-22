@@ -1,11 +1,11 @@
 """The status bar, rendered to a fixed-width buffer.
 
 Rendering into a StringIO console is the only way this gets checked at all —
-it has never been verified on a physical terminal (see CLAUDE.md's open
-questions), so the things that are cheap to assert are asserted: that no word
-is ever split by a wrap, that the timestamp gutter behaves as a hanging
-indent, that a scheduled paragraph break is only spent when a word actually
-arrives, and that a non-NPU device is impossible to miss.
+it has never been verified on a physical terminal (see the open questions in
+docs/notes/engineering-log.md), so the things that are cheap to assert are
+asserted: that no word is ever split by a wrap, that the timestamp gutter
+behaves as a hanging indent, that a scheduled paragraph break is only spent
+when a word actually arrives, and that a non-NPU device is impossible to miss.
 """
 
 import io
