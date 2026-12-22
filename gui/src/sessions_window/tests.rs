@@ -216,6 +216,47 @@ fn a_transcript_opened_at_a_stamp_marks_that_paragraph() {
     );
 }
 
+const TALK: &str = "vinoWhisper transcript, x\n\n\
+    [00:00] Speaker 1: What comes to mind when you think of him?\n\n\
+    [00:03] Speaker 2: The captain, the man. Funny, and the best in the league at what he does, \
+    which is a thing people say a lot and in this case I happen to think that it is true.\n\n\
+    [00:20] Speaker 2: Why do people love him?\n\n\
+    [00:22] Speaker 3: Look at him.\n\n\
+    [00:29] Speaker 4: He hits.\n\n\
+    [00:48] Speaker 5: He smiles.\n\n\
+    [00:51] Speaker 6: He runs, sort of.\n";
+
+#[test]
+fn a_speaker_is_named_once_a_turn_and_apart_from_the_words() {
+    let mut harness = harness(true);
+    harness.state_mut().window.state.lock().unwrap().viewer = reading("transcript", TALK);
+    harness.run();
+    harness.get_by_label("Speaker 1");
+    harness.get_by_label("Speaker 2");
+    harness.get_by_label("Why do people love him?");
+}
+
+#[test]
+fn every_speaker_colour_can_be_read_on_the_page() {
+    fn light(color: Color32) -> f64 {
+        let [r, g, b, _] = egui::Rgba::from(color).to_array().map(f64::from);
+        0.2126 * r + 0.7152 * g + 0.0722 * b
+    }
+    for (page, colors) in [
+        (theme::DARK, viewer::SPEAKERS_ON_DARK),
+        (theme::LIGHT, viewer::SPEAKERS_ON_LIGHT),
+    ] {
+        // A paragraph opened at its stamp sits on `tint`.
+        for ground in [page.bg, page.bg.blend(page.tint)] {
+            for color in colors {
+                let (a, b) = (light(color), light(ground));
+                let ratio = (a.max(b) + 0.05) / (a.min(b) + 0.05);
+                assert!(ratio >= 4.5, "{color:?} on {ground:?}: {ratio:.2}");
+            }
+        }
+    }
+}
+
 #[test]
 fn a_session_being_summarised_says_so_and_cannot_be_asked_again() {
     let mut harness = harness(true);
@@ -783,21 +824,36 @@ fn an_import_under_way_says_how_far_it_is_and_cannot_be_started_twice() {
         state.import = Some(importing("lecture.mp3", 750.0, Some(2700.0)));
     }
     harness.run();
-    harness.get_by_label("Transcribing lecture.mp3: 12:30 of 45:00.");
+    harness.get_by_label("lecture.mp3");
+    harness.get_by_label("Transcribing");
+    harness.get_by_label("12:30 of 45:00");
     let button = harness.get_by_role_and_label(Role::Button, "Import audio or video…");
     assert!(button.accesskit_node().is_disabled());
 }
 
 #[test]
-fn an_import_finding_speakers_says_that_and_not_transcribing() {
+fn an_import_that_labels_speakers_says_which_of_its_two_steps_it_is_on() {
     let mut harness = harness(true);
     harness.state_mut().window.state.lock().unwrap().listing = Some(Ok(listing()));
     harness.state_mut().window.state.lock().unwrap().import = Some(Import {
         finding_speakers: true,
+        labels_speakers: true,
         ..importing("call.mp3", 750.0, Some(2700.0))
     });
     harness.run();
-    harness.get_by_label("Finding speakers in call.mp3: 12:30 of 45:00.");
+    harness.get_by_label("Step 1 of 2: finding speakers");
+    harness
+        .state_mut()
+        .window
+        .state
+        .lock()
+        .unwrap()
+        .import
+        .as_mut()
+        .unwrap()
+        .finding_speakers = false;
+    harness.run();
+    harness.get_by_label("Step 2 of 2: transcribing");
 }
 
 #[test]
@@ -807,7 +863,7 @@ fn without_ffprobe_an_import_says_only_how_far_it_has_got() {
     harness.state_mut().window.state.lock().unwrap().import =
         Some(importing("lecture.mp3", 750.0, None));
     harness.run();
-    harness.get_by_label("Transcribing lecture.mp3: 12:30 elapsed.");
+    harness.get_by_label("12:30 done");
 }
 
 #[test]
@@ -833,7 +889,7 @@ fn cancel_marks_the_import_and_its_ending_is_not_reported_as_a_failure() {
         .get_by_role_and_label(Role::Button, "Cancel")
         .click();
     harness.run();
-    harness.get_by_label("Stopping lecture.mp3.");
+    harness.get_by_label("Stopping…");
     assert!(
         harness
             .state()

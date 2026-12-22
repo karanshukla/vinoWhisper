@@ -335,6 +335,51 @@ pub struct Paragraph {
     pub text: String,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Speaker {
+    You,
+    Them,
+    Numbered(usize),
+}
+
+impl Speaker {
+    pub fn name(self) -> String {
+        match self {
+            Speaker::You => "You".to_owned(),
+            Speaker::Them => "Them".to_owned(),
+            Speaker::Numbered(n) => format!("Speaker {n}"),
+        }
+    }
+
+    /// Counts from 0, for picking a colour.
+    pub fn index(self) -> usize {
+        match self {
+            Speaker::You => 0,
+            Speaker::Them => 1,
+            Speaker::Numbered(n) => n.saturating_sub(1),
+        }
+    }
+}
+
+/// Who a paragraph is labelled as, and its words without the label.
+pub fn speaker(words: &str) -> (Option<Speaker>, &str) {
+    let Some((label, rest)) = words.split_once(": ") else {
+        return (None, words);
+    };
+    let who = match label {
+        "you" => Some(Speaker::You),
+        "them" => Some(Speaker::Them),
+        _ => label
+            .strip_prefix("Speaker ")
+            .and_then(|n| n.parse().ok())
+            .map(Speaker::Numbered),
+    };
+    match who {
+        Some(who) => (Some(who), rest),
+        None => (None, words),
+    }
+}
+
 pub fn paragraphs(transcript: &str) -> Vec<Paragraph> {
     transcript
         .split("\n\n")
@@ -1054,6 +1099,19 @@ mod tests {
             assert!(globs.iter().any(|glob| glob == wanted), "{wanted}");
         }
         assert!(globs.iter().all(|glob| glob.starts_with("*.")));
+    }
+
+    #[test]
+    fn a_label_is_split_from_the_words_and_other_colons_are_left_alone() {
+        assert_eq!(
+            speaker("Speaker 12: Hi: there."),
+            (Some(Speaker::Numbered(12)), "Hi: there.")
+        );
+        assert_eq!(speaker("you: Hi."), (Some(Speaker::You), "Hi."));
+        assert_eq!(speaker("them: Hi."), (Some(Speaker::Them), "Hi."));
+        for unlabelled in ["Note: hi.", "Speaker one: hi.", "Hello."] {
+            assert_eq!(speaker(unlabelled), (None, unlabelled));
+        }
     }
 
     #[test]

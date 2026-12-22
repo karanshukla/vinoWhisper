@@ -60,6 +60,8 @@ struct Import {
     position_s: f64,
     duration_s: Option<f64>,
     finding_speakers: bool,
+    /// This import has the extra pass, so its progress bar fills twice.
+    labels_speakers: bool,
     pid: Option<u32>,
     cancelled: bool,
     warnings: Vec<String>,
