@@ -2,6 +2,8 @@ use super::*;
 
 // The portal takes a moment to answer a fresh tray.
 const FRESH_TRAY_PORTAL_DELAY: Duration = Duration::from_millis(1500);
+// The app menu opens this window with a fresh tray, so a pending answer is asked again.
+const PENDING_ASKS: usize = 5;
 
 impl SettingsWindow {
     pub(super) fn ask_shortcuts(&self, ctx: &egui::Context, after: Duration) {
@@ -9,9 +11,16 @@ impl SettingsWindow {
         let ctx = ctx.clone();
         std::thread::spawn(move || {
             std::thread::sleep(after);
-            let answer = forward::query_shortcuts();
-            *shortcuts.lock().unwrap() = answer;
-            ctx.request_repaint();
+            for _ in 0..PENDING_ASKS {
+                let answer = forward::query_shortcuts();
+                let pending = answer == Shortcuts::Pending;
+                *shortcuts.lock().unwrap() = answer;
+                ctx.request_repaint();
+                if !pending {
+                    break;
+                }
+                std::thread::sleep(FRESH_TRAY_PORTAL_DELAY);
+            }
         });
     }
 

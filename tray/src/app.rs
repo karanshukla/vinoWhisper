@@ -38,6 +38,7 @@ mod settings_window;
 mod surface;
 mod wayland;
 
+pub use settings_window::settings_command;
 use settings_window::{open_settings_window, spawn_settings};
 use surface::Overlay;
 
@@ -120,6 +121,7 @@ pub enum Command {
 
 pub struct Options {
     pub visible: bool,
+    pub settings: bool,
     pub source: Option<Source>,
     pub caption: Option<PathBuf>,
 }
@@ -279,6 +281,9 @@ pub fn run(options: Options) -> Result<(), String> {
     app.tray_view = Some(view);
     if options.visible {
         app.show();
+    }
+    if options.settings {
+        app.open_settings(&[]);
     }
     app.track_idle();
     app.sync_tray();

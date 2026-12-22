@@ -9,6 +9,7 @@ use crate::settings::exec_arg;
 const COMMAND: &str = "vinowhisper-tray";
 const LEGACY_COMMAND: &str = "vinowhisper-gui";
 const SETTINGS_COMMAND: &str = "vinowhisper-gui";
+pub const SETTINGS_ARG: &str = "settings";
 
 struct Dirs {
     data: PathBuf,
@@ -260,8 +261,9 @@ fn ensure_launcher_in(dirs: &Dirs, exe: &Path) -> io::Result<Option<PathBuf>> {
     if entry_changed || mime_changed {
         refresh_databases(&dirs.data);
     }
-    migrate_legacy_command(&dirs.launcher())?;
-    migrate_legacy_command(&dirs.autostart())?;
+    migrate_entry(&dirs.launcher(), rename_legacy_command)?;
+    migrate_entry(&dirs.autostart(), rename_legacy_command)?;
+    migrate_entry(&dirs.launcher(), open_settings_from_the_menu)?;
     if own {
         return Ok(None);
     }
@@ -270,11 +272,11 @@ fn ensure_launcher_in(dirs: &Dirs, exe: &Path) -> io::Result<Option<PathBuf>> {
 
 // Before 1.0 this binary was vinowhisper-gui, now the settings window's name
 // (pinned by `tests::a_launcher_and_login_entry_from_before_the_rename_follow_the_binary`).
-fn migrate_legacy_command(path: &Path) -> io::Result<()> {
+fn migrate_entry(path: &Path, migrate: fn(&str) -> String) -> io::Result<()> {
     let Ok(text) = std::fs::read_to_string(path) else {
         return Ok(());
     };
-    let migrated = rename_legacy_command(&text);
+    let migrated = migrate(&text);
     if migrated != text {
         std::fs::write(path, migrated)?;
     }
@@ -292,6 +294,44 @@ fn rename_legacy_command(entry: &str) -> String {
             }
         })
         .collect()
+}
+
+// Before the menu entry opened the settings window it ran the tray bare, which showed captions.
+// A command someone edited is left alone
+// (pinned by `tests::an_older_launcher_now_opens_settings`, `tests::an_edited_launcher_is_left_alone`).
+fn open_settings_from_the_menu(entry: &str) -> String {
+    let mut in_action = false;
+    entry
+        .split_inclusive('\n')
+        .map(|line| {
+            let text = line.trim_end();
+            in_action |= text.starts_with("[Desktop Action");
+            if !in_action && runs_the_tray_bare(text) {
+                format!("{text} {SETTINGS_ARG}\n")
+            } else {
+                line.to_owned()
+            }
+        })
+        .collect()
+}
+
+fn runs_the_tray_bare(line: &str) -> bool {
+    let Some(exec) = line.strip_prefix("Exec=") else {
+        return false;
+    };
+    let program = match exec.split_once(" --caption ") {
+        Some((program, caption)) if is_one_arg(caption) => program,
+        Some(_) => return false,
+        None => exec,
+    };
+    is_one_arg(program) && program.trim_end_matches('"').ends_with(COMMAND)
+}
+
+fn is_one_arg(arg: &str) -> bool {
+    match arg.strip_prefix('"') {
+        Some(quoted) => quoted.find('"') == Some(quoted.len() - 1),
+        None => !arg.is_empty() && !arg.contains(' '),
+    }
 }
 
 fn rename_in_exec_line(line: &str) -> String {
@@ -407,7 +447,7 @@ fn desktop_entry(exe: &Path, caption: Option<&Path>, autostart: bool) -> String 
             "X-GNOME-Autostart-enabled=true\n",
         )
     } else {
-        (exec.clone(), "")
+        (format!("{exec} {SETTINGS_ARG}"), "")
     };
     format!(
         "[Desktop Entry]
@@ -419,7 +459,7 @@ Exec={launch}
 Icon={APP_ID}
 Terminal=false
 Categories=AudioVideo;Audio;Utility;Accessibility;
-Keywords=captions;subtitles;transcription;speech;whisper;dictation;voice;typing;
+Keywords=captions;subtitles;transcription;speech;whisper;dictation;voice;typing;settings;preferences;
 StartupNotify=false
 {extra}Actions=toggle;
 
@@ -430,6 +470,8 @@ Exec={exec} toggle
     )
 }
 
+// Out of the menu, where vinoWhisper opens this window. The file stays for the window's icon
+// and for opening session bundles.
 fn settings_desktop_entry(exe: &Path) -> String {
     format!(
         "[Desktop Entry]
@@ -443,6 +485,7 @@ Terminal=false
 MimeType={SESSION_MIME};
 Categories=Settings;Utility;Accessibility;
 Keywords=captions;subtitles;dictation;whisper;shortcut;language;preferences;
+NoDisplay=true
 StartupNotify=false
 ",
         exec_arg(&exe.to_string_lossy())
@@ -474,7 +517,7 @@ mod tests {
     }
 
     #[test]
-    fn the_launcher_runs_this_binary_by_absolute_path() {
+    fn the_launcher_opens_settings_through_this_binary_by_absolute_path() {
         let entry = desktop_entry(
             Path::new("/home/me/.local/bin/vinowhisper-tray"),
             None,
@@ -482,7 +525,7 @@ mod tests {
         );
         assert_eq!(
             exec_line(&entry),
-            "Exec=/home/me/.local/bin/vinowhisper-tray"
+            "Exec=/home/me/.local/bin/vinowhisper-tray settings"
         );
         assert!(entry.contains(&format!("Icon={APP_ID}")));
         assert!(entry.contains("Exec=/home/me/.local/bin/vinowhisper-tray toggle"));
@@ -503,7 +546,7 @@ mod tests {
         );
         assert_eq!(
             exec_line(&entry),
-            "Exec=/bin/vinowhisper-tray --caption /opt/venv/bin/vinowhisper-caption"
+            "Exec=/bin/vinowhisper-tray --caption /opt/venv/bin/vinowhisper-caption settings"
         );
     }
 
@@ -567,7 +610,7 @@ mod tests {
             "Exec=/home/me/.local/bin/vinowhisper-gui %f"
         );
         assert!(entry.contains(&format!("Icon={APP_ID}")));
-        assert!(!entry.contains("NoDisplay"));
+        assert!(entry.contains("\nNoDisplay=true\n"));
         assert!(
             dirs.settings_entry()
                 .ends_with(format!("{}.desktop", settings::SETTINGS_APP_ID))
@@ -603,7 +646,8 @@ mod tests {
             .concat()
         );
         let entry = std::fs::read_to_string(dirs.launcher()).unwrap();
-        assert_eq!(exec_line(&entry), "Exec=vinowhisper-tray");
+        assert_eq!(exec_line(&entry), "Exec=vinowhisper-tray settings");
+        assert!(!entry.contains("NoDisplay"));
         let settings = std::fs::read_to_string(dirs.settings_entry()).unwrap();
         assert_eq!(exec_line(&settings), "Exec=vinowhisper-gui %f");
     }
@@ -650,7 +694,7 @@ mod tests {
         let launcher = std::fs::read_to_string(dirs.launcher()).unwrap();
         assert_eq!(
             exec_line(&launcher),
-            "Exec=/home/me/.local/bin/vinowhisper-tray --caption /v/bin/vinowhisper-caption"
+            "Exec=/home/me/.local/bin/vinowhisper-tray --caption /v/bin/vinowhisper-caption settings"
         );
         assert!(launcher.contains("vinowhisper-tray --caption /v/bin/vinowhisper-caption toggle"));
         let login = std::fs::read_to_string(dirs.autostart()).unwrap();
@@ -658,6 +702,37 @@ mod tests {
             exec_line(&login),
             "Exec=\"/My Apps/vinowhisper-tray\" --hidden"
         );
+    }
+
+    #[test]
+    fn an_older_launcher_now_opens_settings() {
+        for exec in [
+            "/home/me/.local/bin/vinowhisper-tray",
+            "\"/My Apps/vinowhisper-tray\"",
+            "/bin/vinowhisper-tray --caption \"/My Apps/vinowhisper-caption\"",
+        ] {
+            let old = format!(
+                "[Desktop Entry]\nExec={exec}\nActions=toggle;\n\n[Desktop Action toggle]\nExec={exec} toggle\n"
+            );
+            let new = open_settings_from_the_menu(&old);
+            assert_eq!(exec_line(&new), format!("Exec={exec} settings"));
+            assert!(new.ends_with(&format!("Exec={exec} toggle\n")));
+            assert_eq!(open_settings_from_the_menu(&new), new);
+        }
+    }
+
+    #[test]
+    fn an_edited_launcher_is_left_alone() {
+        for exec in [
+            "/bin/vinowhisper-tray show",
+            "/bin/vinowhisper-tray --source mic",
+            "/bin/vinowhisper-tray --caption /v/caption toggle",
+            "env A=B /bin/vinowhisper-tray",
+            "/bin/my-wrapper",
+        ] {
+            let entry = format!("[Desktop Entry]\nExec={exec}\n");
+            assert_eq!(open_settings_from_the_menu(&entry), entry);
+        }
     }
 
     #[test]

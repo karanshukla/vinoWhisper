@@ -68,7 +68,7 @@ for file in "applications/$APP.desktop" "applications/$APP.settings.desktop" \
     "mime/packages/$APP.xml" "icons/hicolor/scalable/apps/$APP.svg"; do
     [ -f "$exports/$file" ] || { echo "not exported: $file" >&2; exit 1; }
 done
-grep -q "^Exec=.*flatpak run .*--command=vinowhisper-tray" "$exports/applications/$APP.desktop"
+grep -q "^Exec=.*flatpak run .*--command=vinowhisper-tray .*settings" "$exports/applications/$APP.desktop"
 
 # A client finds nobody listening and starts the server in a sandbox of its own. With no
 # model (a CI runner) it says so in its log and exits, which the client sees as a dropped

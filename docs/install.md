@@ -97,7 +97,7 @@ Then export Whisper once (creates an export venv under `~/.var/app/io.github.kar
 flatpak run --command=vinowhisper-setup io.github.karanshukla.vinowhisper
 ```
 
-Launch **vinoWhisper** from your app menu for the tray, overlay, and dictation ([tray.md](tray.md#dictation)). Run CLIs via `--command`:
+Launch **vinoWhisper** from your app menu to open its settings and start the tray, overlay, and dictation ([tray.md](tray.md#dictation)). Run CLIs via `--command`:
 
 ```bash
 flatpak run --command=vinowhisper-caption io.github.karanshukla.vinowhisper

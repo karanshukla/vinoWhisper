@@ -111,5 +111,5 @@ vinowhisper-gui <bundle>.vwsession
 
 ## File type association
 
-On first start, the tray registers `~/.local/share/mime/packages/io.github.karanshukla.vinowhisper-session.xml` for `*.vwsession` and adds `%f` handling to the settings `.desktop` entry (`--export-desktop` emits the same XML for packagers).
+On first start, the tray registers `~/.local/share/mime/packages/io.github.karanshukla.vinowhisper-session.xml` for `*.vwsession` and adds `%f` handling to the settings `.desktop` entry, which is hidden from the app menu (`--export-desktop` emits the same XML for packagers).
 
