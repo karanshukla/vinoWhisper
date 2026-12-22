@@ -12,6 +12,7 @@ hand-refined — the release workflow reads its notes from here, so edits stick.
 
 ### 🎨 Changed
 
+- **The captions and the dictation pill match the windows.** They use the same font and colours, follow the desktop's light or dark as it changes, and are less see-through. A status line that is too long ends in an ellipsis.
 - **vinoWhisper in the app menu opens the settings window**, as in the other vino apps, and starts the tray with captions hidden if it isn't running. It used to show the captions; for those use the shortcut, the tray icon or the entry's **Show or Hide Captions** action. The separate *vinoWhisper Settings* entry is gone from the menu.
 - **Dictation has its own settings page.** Pause media, Space between dictations, Keep typing access and Vocabulary moved from Speech to a new Dictation page. Speech keeps the model, language, translation and model files. **Add to dictionary…** opens the Dictation page.
 - **New look, through vino-user-interface 0.8.0:** Material 3 Expressive shapes and spring motion. Under reduced motion nothing animates.

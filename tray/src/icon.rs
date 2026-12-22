@@ -1,5 +1,4 @@
 use crate::captions::Tone;
-use crate::paint::{BACKGROUND, tone_rgba};
 use crate::raster::{Canvas, Rect, Rgba};
 
 #[derive(Debug, Clone, Copy)]
@@ -103,12 +102,18 @@ const TRAY_MARKS: [(Shape, Tone); 6] = [
     (Shape::line(11.0, 11.0, 2.0, 1.0), Tone::Pending),
 ];
 
-// Darker than the overlay's green: the symbolic icon sits on light and dark panels alike
+// Darker than the app icon's green: the symbolic icon sits on light and dark panels alike
 // (pinned by `tests::the_symbolic_green_shows_on_light_and_dark_panels`).
 const TRAY_GREEN: Rgba = Rgba(40, 150, 80, 255);
 
-fn box_rgba() -> Rgba {
-    Rgba(BACKGROUND.0, BACKGROUND.1, BACKGROUND.2, 255)
+const BOX_FILL: Rgba = Rgba(14, 14, 16, 255);
+
+fn mark_rgba(tone: Tone) -> Rgba {
+    match tone {
+        Tone::Good => Rgba(86, 204, 120, 255),
+        Tone::Pending => Rgba(160, 164, 172, 255),
+        _ => Rgba(250, 250, 250, 255),
+    }
 }
 
 fn hex(Rgba(r, g, b, _): Rgba) -> String {
@@ -124,7 +129,7 @@ pub fn app_svg() -> String {
         svg.push_str(&element);
         svg.push('\n');
     };
-    line(BOX.svg_rect(&format!(r#"fill="{}""#, hex(box_rgba()))));
+    line(BOX.svg_rect(&format!(r#"fill="{}""#, hex(BOX_FILL))));
     // SVG strokes straddle the path; inset by half to match stroke_rounded.
     line(BOX.inset(EDGE_WIDTH / 2.0).svg_rect(&format!(
         r#"fill="none" stroke="{}" stroke-opacity="{:.2}" stroke-width="{EDGE_WIDTH}""#,
@@ -132,7 +137,7 @@ pub fn app_svg() -> String {
         f32::from(EDGE.3) / 255.0
     )));
     for (shape, tone) in MARKS {
-        line(shape.svg_rect(&format!(r#"fill="{}""#, hex(tone_rgba(tone)))));
+        line(shape.svg_rect(&format!(r#"fill="{}""#, hex(mark_rgba(tone)))));
     }
     svg.push_str("</svg>\n");
     svg
@@ -182,10 +187,10 @@ fn tray_icon(size: u32) -> ksni::Icon {
 
 fn draw(canvas: &mut Canvas, size: f32) {
     let unit = size / 64.0;
-    canvas.fill_rounded(BOX.rect(unit), BOX.r * unit, box_rgba());
+    canvas.fill_rounded(BOX.rect(unit), BOX.r * unit, BOX_FILL);
     canvas.stroke_rounded(BOX.rect(unit), BOX.r * unit, EDGE_WIDTH * unit, EDGE);
     for (shape, tone) in MARKS {
-        canvas.fill_rounded(shape.rect(unit), shape.r * unit, tone_rgba(tone));
+        canvas.fill_rounded(shape.rect(unit), shape.r * unit, mark_rgba(tone));
     }
 }
 
@@ -202,10 +207,10 @@ mod tests {
     }
 
     #[test]
-    fn the_box_is_the_overlays_colour_and_the_corners_are_clear() {
+    fn the_box_is_filled_and_the_corners_are_clear() {
         let icon = tray_icon(64);
         let pixel = |x: usize, y: usize| &icon.data[(y * 64 + x) * 4..(y * 64 + x) * 4 + 4];
-        let Rgba(r, g, b, _) = BACKGROUND;
+        let Rgba(r, g, b, _) = BOX_FILL;
         assert_eq!(
             pixel(30, 14),
             &[255, r, g, b],
