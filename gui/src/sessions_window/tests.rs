@@ -110,12 +110,13 @@ fn each_session_is_listed_with_what_it_can_do() {
         2
     );
     harness.get_by_role_and_label(Role::Button, "Bundle and summarise 3 transcripts");
-    harness.get_by_role_and_label(Role::Heading, "Sessions (2)");
+    harness.get_by_role_and_label(Role::Heading, "Tuesday 27 October 2026");
+    harness.get_by_role_and_label(Role::Heading, "Monday 26 October 2026");
+    harness.get_by_label("2 sessions · 42 min");
     harness.get_by_role_and_label(Role::Heading, "Local captions talk");
-    harness.get_by_label("2026-10-27 14:05 · 42 min · system audio · How NPUs work (Firefox)");
-    harness.get_by_role_and_label(Role::Heading, "2026-10-26 09:00");
-    harness.get_by_label("40 s · microphone");
-    harness.get_by_label("Not summarised");
+    harness.get_by_label("14:05 · 42 min · system audio · How NPUs work (Firefox)");
+    harness.get_by_role_and_label(Role::Heading, "Microphone recording");
+    harness.get_by_label("09:00 · 40 s");
     assert_eq!(
         harness
             .query_all_by_role_and_label(Role::Button, "Transcript")
@@ -196,7 +197,8 @@ fn a_transcript_opened_at_a_stamp_marks_that_paragraph() {
         ..Viewer::default()
     };
     harness.run();
-    harness.get_by_label("[01:10] Two.");
+    harness.get_by_label("01:10");
+    harness.get_by_label("Two.");
     assert!(
         harness
             .query_by_label("vinoWhisper transcript, x")
@@ -883,6 +885,105 @@ fn a_narrow_window_keeps_import_as_a_named_plus_button() {
     harness.get_by_role_and_label(Role::Button, "Import audio or video…");
     assert!(harness.query_by_label("Import audio or video…").is_some());
     harness.get_by_role_and_label(Role::Heading, "Saved sessions");
+}
+
+#[test]
+fn a_narrow_row_moves_its_buttons_into_the_menu() {
+    let mut harness = harness(true);
+    harness.state_mut().window.state.lock().unwrap().listing = Some(Ok(listing()));
+    harness.set_size(egui::vec2(340.0, 700.0));
+    harness.run();
+    assert!(harness.query_by_label("Transcript").is_none());
+    assert!(harness.query_by_label("Summarise").is_none());
+    let more = harness
+        .query_all_by_role_and_label(Role::Button, "More")
+        .nth(CARD_WITHOUT_SUMMARY)
+        .unwrap();
+    assert!(more.rect().max.x <= 340.0);
+    more.click();
+    harness.run();
+    harness.get_by_label("Transcript");
+    harness.get_by_label("Summarise");
+    assert!(harness.query_by_label("Summary").is_none());
+}
+
+#[test]
+fn a_narrow_delete_still_asks_its_whole_question() {
+    let mut harness = harness(true);
+    harness.state_mut().window.state.lock().unwrap().listing = Some(Ok(listing()));
+    harness.state_mut().window.confirm_delete = Some("/t/b.vwsession".into());
+    harness.set_size(egui::vec2(340.0, 700.0));
+    harness.run();
+    let question = harness
+        .get_by_label("Delete this session and its summary?")
+        .rect();
+    let button = harness
+        .get_by_role_and_label(Role::Button, "Delete session")
+        .rect();
+    assert!(question.width() > 180.0, "{question:?}");
+    assert!(button.min.y >= question.max.y, "{button:?} {question:?}");
+}
+
+// The bundles do not exist, so opening one only fails to read it.
+#[test]
+fn a_click_anywhere_on_a_row_opens_its_summary_or_else_its_transcript() {
+    for (facts, target) in [
+        (
+            "14:05 · 42 min · system audio · How NPUs work (Firefox)",
+            "/t/b.vwsession#summary",
+        ),
+        ("09:00 · 40 s", "/t/a.vwsession#transcript"),
+    ] {
+        let mut harness = harness(true);
+        harness.state_mut().window.state.lock().unwrap().listing = Some(Ok(listing()));
+        harness.run();
+        let at = harness.get_by_label(facts).rect().center();
+        click_at(&mut harness, at);
+        let state = harness.state().window.state.lock().unwrap().clone();
+        assert_eq!(state.viewer.target, Some(Target::parse(target)));
+    }
+}
+
+#[test]
+fn a_click_on_a_row_being_deleted_opens_nothing() {
+    let mut harness = harness(true);
+    harness.state_mut().window.state.lock().unwrap().listing = Some(Ok(listing()));
+    harness.state_mut().window.confirm_delete = Some("/t/b.vwsession".into());
+    harness.run();
+    let question = harness.get_by_label("Delete this session and its summary?");
+    let at = question.rect().center();
+    click_at(&mut harness, at);
+    let state = harness.state().window.state.lock().unwrap().clone();
+    assert_eq!(state.viewer.target, None);
+}
+
+fn click_at(harness: &mut Harness<'static, Under>, at: egui::Pos2) {
+    harness.hover_at(at);
+    harness.step();
+    for pressed in [true, false] {
+        harness.event(egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        });
+        harness.step();
+    }
+}
+
+#[test]
+fn the_viewer_s_subtitle_is_not_clipped() {
+    let mut harness = harness(true);
+    viewing_summary(&mut harness);
+    harness.run();
+    let subtitle = harness
+        .get_by_label("2026-10-27 14:05 · 42 min · system audio · How NPUs work (Firefox)")
+        .rect();
+    let tab = harness.get_by_role_and_label(Role::Tab, "Summary").rect();
+    assert!(
+        subtitle.height() > 12.0 && subtitle.max.y <= tab.min.y,
+        "{subtitle:?} {tab:?}"
+    );
 }
 
 fn opener_answering(

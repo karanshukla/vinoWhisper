@@ -85,6 +85,10 @@ const NARROW_BELOW: f32 = 560.0;
 const LIST_MAX_WIDTH: f32 = 760.0;
 const READING_MAX_WIDTH: f32 = 640.0;
 
+fn is_narrow(ctx: &egui::Context) -> bool {
+    ctx.content_rect().width() < NARROW_BELOW
+}
+
 struct SessionsWindow {
     state: Arc<Mutex<SessionsState>>,
     confirm_delete: Option<PathBuf>,
@@ -247,12 +251,24 @@ impl SessionsWindow {
                             if self.app_title_bar {
                                 ui.add_space(controls_room(ui));
                             }
-                            if ui.add(Button::ghost("Settings")).clicked() {
+                            let narrow = is_narrow(ctx);
+                            let settings = if narrow {
+                                ui.spacing_mut().item_spacing.x = 6.0;
+                                widgets::icon_button(
+                                    ui,
+                                    ButtonKind::Ghost,
+                                    Icon::Settings,
+                                    "Settings",
+                                )
+                            } else {
+                                ui.add(Button::ghost("Settings"))
+                            };
+                            if settings.clicked() {
                                 forward::open_settings("sessions");
                             }
                             let name = "Import audio or video…";
                             let idle = state.import.is_none();
-                            let import = if ctx.content_rect().width() < NARROW_BELOW {
+                            let import = if narrow {
                                 ui.add_enabled_ui(idle, |ui| {
                                     widgets::icon_button(ui, ButtonKind::Tonal, Icon::Plus, name)
                                 })
@@ -266,7 +282,9 @@ impl SessionsWindow {
                             ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                                 let clip = ui.max_rect().intersect(ui.clip_rect());
                                 ui.set_clip_rect(clip);
-                                vino_ui::logo::whisper(ui, 24.0);
+                                if !narrow {
+                                    vino_ui::logo::whisper(ui, 24.0);
+                                }
                                 widgets::window_title(ui, "Saved sessions", header.text);
                             });
                         });

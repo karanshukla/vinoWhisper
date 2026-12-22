@@ -14,7 +14,14 @@ hand-refined — the release workflow reads its notes from here, so edits stick.
 
 - **Dictation has its own settings page.** Pause media, Space between dictations, Keep typing access and Vocabulary moved from Speech to a new Dictation page. Speech keeps the model, language, translation and model files. **Add to dictionary…** opens the Dictation page.
 - **New look, through vino-user-interface 0.8.0:** Material 3 Expressive shapes and spring motion. Under reduced motion nothing animates.
+- **The Sessions window groups sessions by day**, with an icon for where the audio came from. Clicking a row opens its summary, or its transcript if there is none. An untitled session is named after what was playing, the imported file or the audio source instead of its date.
+- **Transcripts keep their timestamps in a column** beside the text.
 - **The session menus have full-width items**, with Delete set apart in red and the current **Open in** app ticked.
+
+### 🐛 Bug Fixes
+
+- **The Sessions window fits a narrow window.** Rows no longer run off its left edge; their buttons move into the **More** menu.
+- **An open session shows its date, length and source again** under the title.
 
 ## [1.11.2] - 2026-12-10
 

@@ -92,7 +92,7 @@ impl SessionsWindow {
                 let cancel = ui
                     .add_enabled(!import.cancelled, Button::ghost("Cancel").small())
                     .clicked();
-                let roomy = ui.ctx().content_rect().width() >= NARROW_BELOW;
+                let roomy = !is_narrow(ui.ctx());
                 if let Some(total) = import.duration_s.filter(|total| roomy && *total > 0.0) {
                     widgets::progress(ui, (import.position_s / total) as f32, 96.0);
                 }
