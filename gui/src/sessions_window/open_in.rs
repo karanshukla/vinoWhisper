@@ -58,9 +58,9 @@ impl SessionsWindow {
             let split = widgets::split_button(ui, Button::tonal(label), "Open in…", |ui| {
                 ui.set_min_width(widgets::popup_width(ui.ctx(), 180.0));
                 for choice in [OpenIn::WordProcessor, OpenIn::TextEditor] {
-                    if ui.button(sessions::open_in_label(choice)).clicked() {
+                    let item = MenuItem::new(sessions::open_in_label(choice));
+                    if ui.add(item.checked(choice == self.open_in)).clicked() {
                         picked = Some(choice);
-                        ui.close();
                     }
                 }
             });

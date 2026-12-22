@@ -13,6 +13,8 @@ hand-refined — the release workflow reads its notes from here, so edits stick.
 ### 🎨 Changed
 
 - **Dictation has its own settings page.** Pause media, Space between dictations, Keep typing access and Vocabulary moved from Speech to a new Dictation page. Speech keeps the model, language, translation and model files. **Add to dictionary…** opens the Dictation page.
+- **New look, through vino-user-interface 0.8.0:** Material 3 Expressive shapes and spring motion. Under reduced motion nothing animates.
+- **The session menus have full-width items**, with Delete set apart in red and the current **Open in** app ticked.
 
 ## [1.11.2] - 2026-12-10
 

@@ -40,50 +40,30 @@ impl SessionsWindow {
             let count = listing.backfill;
             ui.add_space(12.0);
             let what = format!("{count} transcript{}", if count == 1 { "" } else { "s" });
-            let shown = egui::Frame::new()
-                .fill(p.surface)
-                .corner_radius(egui::CornerRadius {
-                    nw: 0,
-                    sw: 0,
-                    ne: 6,
-                    se: 6,
-                })
-                .inner_margin(egui::Margin {
-                    left: 15,
-                    right: 12,
-                    top: 10,
-                    bottom: 10,
-                })
-                .show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    ui.horizontal(|ui| {
-                        ui.spacing_mut().item_spacing.x = 12.0;
-                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            let button =
-                                ui.add_enabled(!state.busy, Button::tonal("Bundle and summarise"));
-                            if a11y::for_what(button, &what).clicked() {
-                                self.act(ui.ctx(), "backfill", None);
-                            }
-                            ui.with_layout(Layout::top_down(Align::Min), |ui| {
-                                ui.spacing_mut().item_spacing.y = 2.0;
-                                ui.label(
-                                    RichText::new(format!("{what} saved as plain text"))
-                                        .family(theme::semibold()),
-                                );
-                                widgets::small(
-                                    ui,
-                                    "Convert older plain-text transcripts so they can be \
+            widgets::card(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 12.0;
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        let button =
+                            ui.add_enabled(!state.busy, Button::tonal("Bundle and summarise"));
+                        if a11y::for_what(button, &what).clicked() {
+                            self.act(ui.ctx(), "backfill", None);
+                        }
+                        ui.with_layout(Layout::top_down(Align::Min), |ui| {
+                            ui.spacing_mut().item_spacing.y = 2.0;
+                            ui.label(
+                                RichText::new(format!("{what} saved as plain text"))
+                                    .family(theme::semibold()),
+                            );
+                            widgets::small(
+                                ui,
+                                "Convert older plain-text transcripts so they can be \
                                      summarised.",
-                                );
-                            });
+                            );
                         });
                     });
                 });
-            let bar = egui::Rect::from_min_size(
-                shown.response.rect.min,
-                egui::vec2(3.0, shown.response.rect.height()),
-            );
-            ui.painter().rect_filled(bar, 0.0, p.rule_strong);
+            });
         }
 
         let n = listing.as_ref().map_or(0, |l| l.sessions.len());
@@ -144,6 +124,7 @@ impl SessionsWindow {
         };
         let shown = egui::Frame::new()
             .fill(fill)
+            .corner_radius(theme::shape::MEDIUM)
             .inner_margin(margin)
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
@@ -215,13 +196,6 @@ impl SessionsWindow {
             });
         let rect = shown.response.rect;
         let painter = ui.painter();
-        if deleting {
-            painter.rect_filled(
-                egui::Rect::from_min_size(rect.min, egui::vec2(3.0, rect.height())),
-                0.0,
-                p.error,
-            );
-        }
         painter.hline(
             rect.left()..=rect.right(),
             rect.top(),
@@ -253,31 +227,24 @@ impl SessionsWindow {
                 && ui
                     .add_enabled(
                         readable && !busy && !waiting,
-                        egui::Button::new("Summarise again"),
+                        MenuItem::new("Summarise again"),
                     )
                     .clicked()
             {
                 self.act(ui.ctx(), "summarise", Some(path.clone()));
-                ui.close();
             }
             if entry.summary
                 && ui
-                    .add_enabled(!busy, egui::Button::new("Delete summary"))
+                    .add_enabled(!busy, MenuItem::new("Delete summary"))
                     .clicked()
             {
                 self.act(ui.ctx(), "delete-summary", Some(path.clone()));
-                ui.close();
             }
-            if ui.button("Show in folder").clicked() {
+            if ui.add(MenuItem::new("Show in folder")).clicked() {
                 sessions::show_in_folder(&path);
-                ui.close();
             }
-            if ui
-                .add_enabled(readable, egui::Button::new("Export…"))
-                .clicked()
-            {
+            if ui.add_enabled(readable, MenuItem::new("Export…")).clicked() {
                 self.ask_export(path.clone(), Scope::Both, entry.summary);
-                ui.close();
             }
             let part = if entry.summary {
                 Part::Summary
@@ -290,29 +257,22 @@ impl SessionsWindow {
                 } else {
                     "Read aloud"
                 };
-                if ui.add_enabled(readable, egui::Button::new(label)).clicked() {
+                if ui.add_enabled(readable, MenuItem::new(label)).clicked() {
                     self.read_aloud(&path, part);
-                    ui.close();
                 }
             }
             for choice in [OpenIn::WordProcessor, OpenIn::TextEditor] {
                 let label = format!("Open in {}", sessions::open_in_label(choice).to_lowercase());
-                if ui.add_enabled(readable, egui::Button::new(label)).clicked() {
+                if ui.add_enabled(readable, MenuItem::new(&label)).clicked() {
                     self.open_with(ui.ctx(), path.clone(), part, choice);
-                    ui.close();
                 }
             }
-            ui.separator();
-            let p = theme::palette(ui.ctx());
+            widgets::menu_rule(ui);
             if ui
-                .add_enabled(
-                    !busy,
-                    egui::Button::new(RichText::new("Delete…").color(p.error)),
-                )
+                .add_enabled(!busy, MenuItem::new("Delete…").danger())
                 .clicked()
             {
                 self.confirm_delete = Some(path.clone());
-                ui.close();
             }
         });
         if entry.summary {

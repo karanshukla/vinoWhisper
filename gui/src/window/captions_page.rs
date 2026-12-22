@@ -117,7 +117,7 @@ pub(super) fn caption_preview(ui: &mut egui::Ui, position: Position, size: TextS
     let painter = ui.painter();
     painter.rect(
         rect,
-        8.0,
+        theme::shape::LARGE,
         p.field,
         egui::Stroke::new(1.0_f32, p.rule),
         egui::StrokeKind::Inside,
