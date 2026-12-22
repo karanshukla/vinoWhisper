@@ -25,9 +25,11 @@ impl SessionsWindow {
                         ImportEvent::Progress {
                             position_s,
                             duration_s,
+                            finding_speakers,
                         } => {
                             import.position_s = position_s;
                             import.duration_s = duration_s;
+                            import.finding_speakers = finding_speakers;
                         }
                         ImportEvent::Warning(what) => import.warnings.push(what),
                         ImportEvent::Done(_) | ImportEvent::Failed(_) => {}
@@ -74,15 +76,20 @@ impl SessionsWindow {
             let text = if import.cancelled {
                 format!("Stopping {}.", import.name)
             } else {
+                let doing = if import.finding_speakers {
+                    "Finding speakers in"
+                } else {
+                    "Transcribing"
+                };
                 match import.duration_s {
                     Some(total) => format!(
-                        "Transcribing {}: {} of {}.",
+                        "{doing} {}: {} of {}.",
                         import.name,
                         sessions::stamp(import.position_s as u64),
                         sessions::stamp(total as u64)
                     ),
                     None => format!(
-                        "Transcribing {}: {} elapsed.",
+                        "{doing} {}: {} elapsed.",
                         import.name,
                         sessions::stamp(import.position_s as u64)
                     ),

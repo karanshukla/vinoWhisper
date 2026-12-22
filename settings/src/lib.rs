@@ -613,6 +613,8 @@ pub struct Settings {
     /// Applies from the next session: the tray passes it as `--echo-cancel`.
     pub echo_cancel: EchoCancel,
     pub open_in: OpenIn,
+    /// Import files with `--speakers`, which labels each voice in the transcript.
+    pub label_speakers: bool,
     /// Pause MPRIS players that are playing while dictating, and resume them after.
     pub pause_media: bool,
     /// A space before a dictation typed straight after another one.
@@ -633,6 +635,7 @@ impl Default for Settings {
             save_transcripts: false,
             echo_cancel: EchoCancel::default(),
             open_in: OpenIn::default(),
+            label_speakers: false,
             pause_media: false,
             smart_spacing: false,
             typing_idle_minutes: DEFAULT_TYPING_IDLE_MINUTES,
@@ -782,6 +785,7 @@ mod tests {
             save_transcripts: true,
             echo_cancel: EchoCancel::Off,
             open_in: OpenIn::TextEditor,
+            label_speakers: true,
             pause_media: true,
             smart_spacing: true,
             typing_idle_minutes: 0,

@@ -35,7 +35,7 @@ TRAY_SOCKET = "vinowhisper-tray.sock"
 
 _STAMP_IN_TEXT = re.compile(r"\[(\d{2,}):(\d{2})\]")
 _PARAGRAPH_HEAD = re.compile(
-    rf"{_STAMP_IN_TEXT.pattern} (?:(?:{events.LANE_YOU}|{events.LANE_THEM}): )?"
+    rf"{_STAMP_IN_TEXT.pattern} (?:(?:{events.LANE_YOU}|{events.LANE_THEM}|Speaker \d+): )?"
 )
 # What the model writes on its own: "[06:32]" anywhere, "14:22 " to open a line, "(0:02)" to end one.
 _STAMP_WRITTEN = re.compile(r"[\[(]\d{1,}:\d{2}[\])]|^\d{1,}:\d{2}\b[:.]?")
@@ -253,11 +253,14 @@ def summarise(
     fallback_title: str = "Session summary",
     limit: int = CHUNK_CHARS,
     playing: list[dict] | None = None,
+    speakers: int | None = None,
 ) -> str:
     name = language_name(language, task)
     parts = chunks(transcript, limit)
     if not parts:
         raise ValueError("the transcript is empty")
+    # The labels go unexplained (pinned by
+    # `test_summary.py::test_characterization_the_model_is_not_told_what_speaker_labels_mean`).
     # The shape is assembled here: asked for in one pass, the model ignored it (docs/sessions.md).
     per_part = [
         points_in(
@@ -281,10 +284,16 @@ def summarise(
     # Stated from the attestation, never shown to the model: a title is not something it heard.
     heard = now_playing.label(now_playing.valid(playing))
     source = f"_Playing: {heard}_\n\n" if heard else ""
+    several = speakers is not None and speakers > 1
+    voices = f"_Speakers: {speakers}, told apart by voice_\n\n" if several else ""
     return (
         f"# {_title(title, fallback_title)}\n\n{_overview(overview)}\n\n{lines}\n\n"
-        f"{source}{FOOTER}\n"
+        f"{source}{voices}{FOOTER}\n"
     )
+
+
+def _speaker_count(attested: object) -> int | None:
+    return attested if isinstance(attested, int) else None
 
 
 def auto_enabled(path: Path | None = None) -> bool:
@@ -606,6 +615,7 @@ class Summariser:
                 task,
                 fallback_title=f"Session of {str(started)[:16].replace('T', ' ')}",
                 playing=session.session.get("playing"),
+                speakers=_speaker_count(session.session.get("speakers")),
             )
         except Preempted:
             return "preempted"

@@ -669,6 +669,8 @@ pub enum ImportEvent {
     Progress {
         position_s: f64,
         duration_s: Option<f64>,
+        /// The pass over the file that tells the voices apart, before any words.
+        finding_speakers: bool,
     },
     Warning(String),
     Done(PathBuf),
@@ -681,6 +683,7 @@ pub fn parse_import_line(line: &str) -> Option<ImportEvent> {
         "Progress" => Some(ImportEvent::Progress {
             position_s: record.get("position_s")?.as_f64()?,
             duration_s: record.get("duration_s").and_then(|d| d.as_f64()),
+            finding_speakers: record.get("stage").is_some_and(|stage| stage == "speakers"),
         }),
         "Done" => Some(ImportEvent::Done(PathBuf::from(
             record.get("path")?.as_str()?,
@@ -695,13 +698,25 @@ pub fn parse_import_line(line: &str) -> Option<ImportEvent> {
     }
 }
 
-pub fn import(file: &Path, on_event: &mut dyn FnMut(ImportEvent)) -> Result<PathBuf, String> {
+fn import_args(label_speakers: bool) -> &'static [&'static str] {
+    // "--" last: a file name may start with a dash.
+    if label_speakers {
+        &["--json", "--speakers", "--"]
+    } else {
+        &["--json", "--"]
+    }
+}
+
+pub fn import(
+    file: &Path,
+    label_speakers: bool,
+    on_event: &mut dyn FnMut(ImportEvent),
+) -> Result<PathBuf, String> {
     use std::io::BufRead;
     use std::os::unix::process::CommandExt;
     let mut command = Command::new(beside_us_or_on_path("vinowhisper-transcribe"));
     command
-        // After "--": a file name may start with a dash.
-        .args(["--json", "--"])
+        .args(import_args(label_speakers))
         .arg(file)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -763,7 +778,8 @@ pub fn import_with_dialog(
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_default();
     on_event(ImportEvent::Chosen(name));
-    import(&file, on_event).map(Some)
+    let label_speakers = vinowhisper_settings::Settings::load().label_speakers;
+    import(&file, label_speakers, on_event).map(Some)
 }
 
 pub fn format_for(open_in: OpenIn) -> Format {
@@ -1041,12 +1057,33 @@ mod tests {
     }
 
     #[test]
+    fn an_import_labels_speakers_only_when_asked_to() {
+        assert_eq!(import_args(false), ["--json", "--"]);
+        assert_eq!(import_args(true), ["--json", "--speakers", "--"]);
+    }
+
+    #[test]
+    fn the_pass_that_finds_speakers_is_told_from_the_transcription() {
+        let line =
+            r#"{"event": "Progress", "position_s": 5.0, "duration_s": 9.0, "stage": "speakers"}"#;
+        assert_eq!(
+            parse_import_line(line),
+            Some(ImportEvent::Progress {
+                position_s: 5.0,
+                duration_s: Some(9.0),
+                finding_speakers: true,
+            })
+        );
+    }
+
+    #[test]
     fn without_ffprobe_an_import_knows_how_far_it_has_got_but_not_the_length() {
         assert_eq!(
             parse_import_line(r#"{"event": "Progress", "position_s": 15.3, "duration_s": null}"#),
             Some(ImportEvent::Progress {
                 position_s: 15.3,
-                duration_s: None
+                duration_s: None,
+                finding_speakers: false,
             })
         );
     }
@@ -1131,7 +1168,8 @@ mod tests {
             ),
             Some(ImportEvent::Progress {
                 position_s: 15.3,
-                duration_s: Some(75.0)
+                duration_s: Some(75.0),
+                finding_speakers: false,
             })
         );
         assert_eq!(

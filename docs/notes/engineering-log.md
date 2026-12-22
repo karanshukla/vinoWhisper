@@ -469,6 +469,32 @@ file". The choices that answer the issue's open questions:
 - Fixed 2026-11-09: a live Canary session used to be attested as Whisper. `Ready` now
   carries the server's `model`, and `config.served_model_id` names it for both paths.
 
+## Speaker labels in imported files (#235), added 2026-12-22
+
+`vinowhisper-transcribe --speakers` and Settings → Sessions → **Label speakers**, off by default.
+`speakers.py` is the spike in the issue with the clustering made quadratic. Results are in
+`docs/sessions.md`, "Speaker labels". All of it ran on the laptop except where it says otherwise.
+
+- **Two passes over the file**, because who is who is only known once every voice is heard. Then
+  `Segmenter` cuts at speaker changes, so a piece has one speaker and needs no word times.
+- **Cutting there costs little.** WER moved -0.1, +0.2 and +1.1 points on three AMI meetings.
+  Shortest turn kept, 0.5 / 1 / 2 s: ES2004a WER 25.0 / 24.9 / 24.8% and right speaker
+  97.0 / 96.3 / 95.1%; TS3003a 21.6 / 21.2 / 20.9% and 98.7 / 98.5 / 97.3%. 1 s it is.
+- **The label is text in `transcript.txt`**, after the stamp, like `you:`. vinoSearch reads only the
+  stamp, so the format stays `vinowhisper-session/1`; `session.speakers` is additive.
+- **Don't explain the labels to SmolLM3.** Every prompt line tried made it copy the transcript
+  (14 of 17 points and 13 of 16, against 0 of 7 with the prompt unchanged). One 5 min clip.
+- **`np.einsum`, not `@`, for the filterbank**: BLAS woke every core for a tiny product, 203 ms of
+  CPU per second of audio in all against about 80 after, with two OpenVINO threads. 46-58 ms wall.
+- The segmentation model comes from sherpa-onnx's repo. The onnx-community export has an `If` with
+  dynamic rank, which the CPU plugin refuses until the input shape is fixed.
+- **The NPU is faster and not used yet.** With fixed shapes both models compile there: segmentation
+  14 ms a window against 39 on two CPU threads, a 5 s voice 7.6 ms against 156. Outputs
+  were close on random input (largest difference 0.2 on the segmentation scores). It needs voices
+  cropped or repeated to a fixed length, and that accuracy measured.
+- Not measured: one shared laptop mic, real call audio, files over 25 minutes, languages other than
+  English, and an import while live captions run.
+
 ## What was playing (#156) and pausing media (#163), added 2026-11-09
 
 - A saved system-audio session's attestation gains `session.playing` (app, title, artist

@@ -10,6 +10,10 @@ hand-refined — the release workflow reads its notes from here, so edits stick.
 
 ## [Unreleased]
 
+### 🚀 Features
+
+- **Speaker labels in imported files (#235).** Turn on Settings → Sessions → **Label speakers**, or pass `vinowhisper-transcribe --speakers`, and each voice gets its own `Speaker 1:`, `Speaker 2:` paragraphs. It runs on the CPU, adds about 3 minutes per hour of audio, and downloads 33 MB of models the first time.
+
 ### 🎨 Changed
 
 - **vinoWhisper in the app menu opens the settings window**, as in the other vino apps, and starts the tray with captions hidden if it isn't running. It used to show the captions; for those use the shortcut, the tray icon or the entry's **Show or Hide Captions** action. The separate *vinoWhisper Settings* entry is gone from the menu.

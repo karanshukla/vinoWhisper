@@ -541,3 +541,48 @@ def test_clear_progress_removes_the_progress_file(tmp_path):
     assert summary.progress(runtime_dir=str(tmp_path))["current"] == str(path)
     worker.clear_progress()
     assert summary.progress(runtime_dir=str(tmp_path)) == {"current": None, "queued": []}
+
+
+def test_a_long_paragraph_keeps_its_speaker_number_on_every_piece():
+    text = "[00:00] Speaker 12: " + " ".join(["word"] * 100)
+    pieces = summary.chunks(text, limit=120)
+    assert len(pieces) > 1
+    assert all(piece.startswith("[00:00] Speaker 12: ") for piece in pieces)
+
+
+def _asked(speakers):
+    systems = []
+
+    def answer(system, user):
+        systems.append(system)
+        return _answer(system, user)
+
+    text = summary.summarise(_transcript(3), _generate(FakeModel(answer=answer)), speakers=speakers)
+    return systems[0], text
+
+
+def test_the_speaker_count_is_stated_by_code():
+    _, text = _asked(3)
+    assert text.endswith("\n\n_Speakers: 3, told apart by voice_\n\n" + summary.FOOTER + "\n")
+
+
+@pytest.mark.parametrize("speakers", [None, 1])
+def test_an_unlabelled_transcript_says_nothing_of_speakers(speakers):
+    _, text = _asked(speakers)
+    assert "Speaker" not in text
+
+
+def test_characterization_the_model_is_not_told_what_speaker_labels_mean():
+    """characterization: a labelled transcript gets the same prompt as any other.
+
+    Explaining the labels made SmolLM3 copy the transcript line by line (14 of 17 points,
+    NPU, 2026-12-22); left alone it copied none and still said who did what.
+    """
+    assert _asked(3)[0] == _asked(None)[0]
+
+
+def test_a_speaker_label_is_not_an_invented_name():
+    part = "[00:00] Speaker 2: The budget is late."
+    assert summary.points_in("- The budget is late, said Speaker 2.", part) == [
+        "- The budget is late, said Speaker 2. [00:00]"
+    ]

@@ -789,6 +789,18 @@ fn an_import_under_way_says_how_far_it_is_and_cannot_be_started_twice() {
 }
 
 #[test]
+fn an_import_finding_speakers_says_that_and_not_transcribing() {
+    let mut harness = harness(true);
+    harness.state_mut().window.state.lock().unwrap().listing = Some(Ok(listing()));
+    harness.state_mut().window.state.lock().unwrap().import = Some(Import {
+        finding_speakers: true,
+        ..importing("call.mp3", 750.0, Some(2700.0))
+    });
+    harness.run();
+    harness.get_by_label("Finding speakers in call.mp3: 12:30 of 45:00.");
+}
+
+#[test]
 fn without_ffprobe_an_import_says_only_how_far_it_has_got() {
     let mut harness = harness(true);
     harness.state_mut().window.state.lock().unwrap().listing = Some(Ok(listing()));

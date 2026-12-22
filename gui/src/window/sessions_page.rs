@@ -13,7 +13,10 @@ impl SettingsWindow {
 
     pub(super) fn sessions(&mut self, ui: &mut egui::Ui) {
         widgets::columns(ui, |ui, column| match column {
-            Column::Left => self.summaries(ui),
+            Column::Left => {
+                self.summaries(ui);
+                self.imported_files(ui);
+            }
             Column::Right => self.saved_sessions(ui),
         });
     }
@@ -42,6 +45,19 @@ impl SettingsWindow {
                     {
                         self.page = Page::Cleanup;
                     }
+                });
+        });
+    }
+
+    fn imported_files(&mut self, ui: &mut egui::Ui) {
+        widgets::group_label(ui, "Imported files");
+        widgets::group(ui, |ui| {
+            Row::new("Label speakers")
+                .help("Tell voices apart as Speaker 1, Speaker 2. Imports take longer.")
+                .show(ui, |ui, _| {
+                    self.settings_dirty |=
+                        widgets::switch(ui, &mut self.settings.label_speakers, "Label speakers")
+                            .changed();
                 });
         });
     }

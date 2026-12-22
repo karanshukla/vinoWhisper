@@ -16,7 +16,7 @@ import pytest
 import requests
 
 from tests import pcm
-from vinowhisper import audio, bundle, config, distro, transcribe
+from vinowhisper import audio, bundle, config, distro, speakers, transcribe
 
 RATE = config.SAMPLE_RATE_HZ
 NOW = datetime(2026, 11, 9, 14, 5, 12)
@@ -79,6 +79,85 @@ def run(path, client, tmp_path, **kwargs):
         **kwargs,
     )
     return saved, records
+
+
+# ── speakers ─────────────────────────────────────────────────────────────────
+
+
+def turns(*starts: tuple[float, int]) -> list[speakers.Turn]:
+    return [speakers.Turn(start_s, who) for start_s, who in starts]
+
+
+class FakeFinder:
+    def __init__(self, found, fails=False):
+        self.found = found
+        self.fails = fails
+        self.heard = 0
+
+    def add(self, chunk):
+        if self.fails:
+            raise RuntimeError("bad tensor")
+        self.heard += chunk.size
+
+    def finish(self):
+        return self.found
+
+
+def test_a_change_of_speaker_ends_the_piece():
+    pieces = feed(transcribe.Segmenter(turns=turns((0.0, 7), (4.0, 3))), speech(10.0))
+    assert [(p.start_s, p.end_s, p.speaker) for p in pieces] == [(0.0, 4.0, 7), (4.0, 10.0, 3)]
+
+
+def test_a_turn_by_the_same_speaker_does_not_end_the_piece():
+    pieces = feed(transcribe.Segmenter(turns=turns((0.0, 7), (4.0, 7))), speech(10.0))
+    assert [p.speaker for p in pieces] == [7]
+
+
+def test_cutting_at_speakers_still_decodes_every_sample_once():
+    audio = speech(40.0)
+    pieces = feed(transcribe.Segmenter(turns=turns((0.0, 0), (3.0, 1), (36.0, 0))), audio)
+    np.testing.assert_array_equal(np.concatenate([p.samples for p in pieces]), audio)
+
+
+def test_two_speakers_are_numbered_in_the_order_they_speak(tmp_path):
+    path = write_wav(tmp_path / "call.wav", speech(12.0))
+    finder = FakeFinder(turns((0.0, 5), (4.0, 2), (8.0, 5)))
+    client = FakeClient(["Hello there.", "Hi.", "Shall we start?"])
+    saved, records = run(path, client, tmp_path, finder=lambda say: finder)
+    assert paragraphs_of(saved) == [
+        "[00:00] Speaker 1: Hello there.",
+        "[00:04] Speaker 2: Hi.",
+        "[00:08] Speaker 1: Shall we start?",
+    ]
+    assert finder.heard == 12 * RATE
+    assert bundle.read(saved).session["speakers"] == 2
+    assert records[1]["stage"] == "speakers"
+
+
+def test_one_speaker_is_not_labelled(tmp_path):
+    path = write_wav(tmp_path / "talk.wav", speech(12.0))
+    finder = FakeFinder(turns((0.0, 5)))
+    saved, _ = run(path, FakeClient(["Hello there."]), tmp_path, finder=lambda say: finder)
+    assert paragraphs_of(saved) == ["[00:00] Hello there."]
+    assert bundle.read(saved).session["speakers"] == 1
+
+
+def test_without_the_flag_no_speakers_are_attested(tmp_path):
+    path = write_wav(tmp_path / "talk.wav", speech(3.0))
+    saved, _ = run(path, FakeClient(), tmp_path)
+    assert "speakers" not in bundle.read(saved).session
+
+
+def test_a_finder_that_breaks_costs_the_labels_not_the_import(tmp_path):
+    path = write_wav(tmp_path / "call.wav", speech(3.0))
+    said: list[str] = []
+    finder = FakeFinder([], fails=True)
+    saved, records = run(
+        path, FakeClient(["Hello."]), tmp_path, finder=lambda say: finder, warn=said.append
+    )
+    assert paragraphs_of(saved) == ["[00:00] Hello."]
+    assert said == ["could not tell the speakers apart (bad tensor); they are not labelled"]
+    assert {"event": "Warning", "message": said[0]} in records
 
 
 # ── cutting ──────────────────────────────────────────────────────────────────

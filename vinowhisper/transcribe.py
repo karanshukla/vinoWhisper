@@ -16,7 +16,7 @@ from typing import IO, Protocol
 import numpy as np
 import requests
 
-from . import audio, bundle, config, distro, session, summary, vad
+from . import audio, bundle, config, distro, session, speakers, summary, vad
 from .client import TranscriptionClient
 from .dictate import clean
 from .integrity import sha256_and_size
@@ -30,6 +30,7 @@ _PAD_FRAMES = max(1, round(config.TRIM_PAD_S * 10))
 # Both pads come off the gap the transcript sees between two pieces.
 _NOT_SPEECH_SCALE = 1e-4
 _BREAK_FRAMES = round((PARAGRAPH_SILENCE_S + 2 * config.TRIM_PAD_S) * 10)
+_HALF_FRAME_S = FRAME_SAMPLES / config.SAMPLE_RATE_HZ / 2
 _EMPTY = np.zeros(0, dtype=np.float32)
 
 PIECE_ATTEMPTS = 3
@@ -37,6 +38,9 @@ PIECE_RETRY_PAUSE_S = 2.0
 
 FFMPEG = "ffmpeg"
 GSTREAMER = "gst-launch-1.0"
+
+SPEAKER_STAGE = "speakers"
+SPEAKER_PROGRESS_EVERY_S = 10.0
 
 
 class TranscribeError(Exception):
@@ -57,6 +61,7 @@ class Piece:
     start_s: float
     end_s: float
     samples: np.ndarray
+    speaker: int | None = None
 
 
 def decoder_argv(path: Path, which: Callable[[str], str | None] = shutil.which) -> list[str] | None:
@@ -181,7 +186,8 @@ def frames(path: Path, which: Callable[[str], str | None] = shutil.which) -> Ite
     return _piped_frames(path, argv)
 
 
-# Pieces of at most max_s, each cut at the quietest pause past min_s: no overlap, no stitching.
+# Pieces of at most max_s, each cut at the quietest pause past min_s and wherever the speaker
+# changes: no overlap, no stitching.
 class Segmenter:
     def __init__(
         self,
@@ -189,8 +195,11 @@ class Segmenter:
         max_s: float = config.MAX_WINDOW_S,
         speech: Callable[[np.ndarray], float] | None = None,
         say: Callable[[str], None] = lambda line: None,
+        turns: list[speakers.Turn] | None = None,
     ) -> None:
         self.limit(min_s, max_s)
+        self._turns = collections.deque(turns or [])
+        self._speaker: int | None = None
         self._speech = speech
         self._say = say
         self._frames: list[np.ndarray] = []
@@ -204,7 +213,7 @@ class Segmenter:
         self._min_frames = min(int(min_s * 10), self._max_frames)
 
     def add(self, chunk: np.ndarray) -> list[Piece]:
-        out: list[Piece] = []
+        out = self._change_speaker()
         level = audio.rms(chunk)
         # A dog or bells between two talks is loud, and still nobody speaking (#180). Scaled,
         # not zeroed: a tie at zero cuts at the earliest pause and makes pieces short.
@@ -219,6 +228,16 @@ class Segmenter:
             out.append(self._take(len(self._frames)))
         while self._held >= self._max_frames * FRAME_SAMPLES and len(self._frames) > 1:
             out.append(self._take(self._cut_index()))
+        return out
+
+    def _change_speaker(self) -> list[Piece]:
+        out: list[Piece] = []
+        now_s = (self._start + self._held) / config.SAMPLE_RATE_HZ
+        while self._turns and self._turns[0].start_s <= now_s + _HALF_FRAME_S:
+            speaker = self._turns.popleft().speaker
+            if self._frames and speaker != self._speaker:
+                out.append(self._take(len(self._frames)))
+            self._speaker = speaker
         return out
 
     def _not_speech(self, chunk: np.ndarray) -> bool:
@@ -265,18 +284,26 @@ class Segmenter:
         rate = config.SAMPLE_RATE_HZ
         loud = [i for i, level in enumerate(levels) if level >= config.SILENCE_RMS_THRESHOLD]
         if not loud:
-            return Piece(start / rate, (start + taken) / rate, _EMPTY)
+            return Piece(start / rate, (start + taken) / rate, _EMPTY, self._speaker)
         first = max(0, loud[0] - _PAD_FRAMES)
         last = min(len(head), loud[-1] + 1 + _PAD_FRAMES)
         skipped = sum(frame.size for frame in head[:first])
         kept = np.concatenate(head[first:last])
         begin = start + skipped
-        return Piece(begin / rate, (begin + kept.size) / rate, kept)
+        return Piece(begin / rate, (begin + kept.size) / rate, kept, self._speaker)
+
+
+@dataclass
+class _Paragraph:
+    at_s: float
+    speaker: int | None
+    words: list[str]
 
 
 class Transcript:
     def __init__(self, started: datetime, source: str, device: str) -> None:
-        self._parts = [session.transcript_header(started, source, device)]
+        self._header = session.transcript_header(started, source, device)
+        self._paragraphs: list[_Paragraph] = []
         self._breaker = ParagraphBreaker()
         self._quiet_from_s = 0.0
         self.words = 0
@@ -285,21 +312,39 @@ class Transcript:
         if not words:
             return
         self._breaker.silence(piece.start_s - self._quiet_from_s)
+        if self._paragraphs and piece.speaker != self._paragraphs[-1].speaker:
+            self._breaker.silence(PARAGRAPH_SILENCE_S)
         self._quiet_from_s = piece.end_s
         span = piece.end_s - piece.start_s
         for index, word in enumerate(words):
-            # No word times: a break inside a piece is stamped by its place among the words.
-            at_s = piece.start_s + span * index / len(words)
-            if self._breaker.word(word):
-                self._parts.append("\n\n" + session.stamp(at_s) + word)
-            elif self.words == 0:
-                self._parts.append(session.stamp(at_s) + word)
-            else:
-                self._parts.append(" " + word)
+            if self._breaker.word(word) or not self._paragraphs:
+                # No word times: a break inside a piece is stamped by its place among the words.
+                at_s = piece.start_s + span * index / len(words)
+                self._paragraphs.append(_Paragraph(at_s, piece.speaker, []))
+            self._paragraphs[-1].words.append(word)
             self.words += 1
 
+    def speakers(self) -> list[int]:
+        heard = (p.speaker for p in self._paragraphs if p.speaker is not None)
+        return list(dict.fromkeys(heard))
+
+    # (pinned by `test_transcribe.py::test_one_speaker_is_not_labelled`,
+    # `test_transcribe.py::test_two_speakers_are_numbered_in_the_order_they_speak`)
     def text(self) -> str:
-        return "".join(self._parts) + "\n"
+        order = self.speakers()
+        labels = {who: speakers.label(n) for n, who in enumerate(order, 1)}
+        if len(order) < 2:
+            labels = {}
+        return (
+            self._header
+            + "\n\n".join(
+                session.stamp(p.at_s)
+                + (labels.get(p.speaker, "") if p.speaker is not None else "")
+                + " ".join(p.words)
+                for p in self._paragraphs
+            )
+            + "\n"
+        )
 
 
 def model_id_for(health: dict) -> str:
@@ -422,6 +467,7 @@ def transcribe_file(
     which: Callable[[str], str | None] = shutil.which,
     speech: Callable[[np.ndarray], float] | None = None,
     detector: Callable[[Callable[[str], None]], Callable[[np.ndarray], float] | None] | None = None,
+    finder: Callable[[Callable[[str], None]], speakers.SpeakerFinder | None] | None = None,
     warn: Callable[[str], None] = _warn,
 ) -> Path:
     if not path.is_file():
@@ -434,9 +480,10 @@ def transcribe_file(
     notes: list[str] = []
     if speech is None and detector is not None:
         speech = detector(notes.append)
+    voices = finder(notes.append) if finder is not None else None
     _announce_ready(emit, health, device, warnings, notes)
 
-    def detector_stopped(line: str) -> None:
+    def warn_midway(line: str) -> None:
         warn(line)
         emit({"event": "Warning", "message": line})
 
@@ -446,10 +493,13 @@ def transcribe_file(
     duration_s = probe_duration_s(path, which)
     name = " ".join(path.name.split())
     transcript = Transcript(started, name, device)
-    segmenter = Segmenter(speech=speech, say=detector_stopped)
+    working_since = time.monotonic()
+    turns: list[speakers.Turn] = []
+    if voices is not None:
+        turns = _find_turns(path, which, voices, warn_midway, duration_s, emit)
+    segmenter = Segmenter(speech=speech, say=warn_midway, turns=turns)
     if health.get("live_active"):
         segmenter.limit(config.FILE_PIECE_BUSY_MIN_S, config.FILE_PIECE_BUSY_MAX_S)
-    working_since = time.monotonic()
     heard: collections.Counter[str] = collections.Counter()
 
     def decode(pieces: list[Piece]) -> None:
@@ -485,11 +535,42 @@ def transcribe_file(
         model_id_for(health),
         file={"name": path.name, "sha256": digest, "bytes": size},
         heard_language=_most_heard(heard),
+        speakers=len(transcript.speakers()) or None,
     )
     target = _free_bundle_path(directory or config.TRANSCRIPT_DIR, started)
     bundle.write(bundle.Bundle(target, transcript.text(), attestation))
     emit(done_record(target, transcript.words, total, time.monotonic() - working_since))
     return target
+
+
+# A pass of its own: who is who is only known once every voice has been heard.
+def _find_turns(
+    path: Path,
+    which: Callable[[str], str | None],
+    finder: speakers.SpeakerFinder,
+    warn: Callable[[str], None],
+    duration_s: float | None,
+    emit: Callable[[dict], None],
+) -> list[speakers.Turn]:
+    since = time.monotonic()
+    position = 0
+    reported_s = 0.0
+    try:
+        for frame in frames(path, which):
+            finder.add(frame)
+            position += frame.size
+            at_s = position / config.SAMPLE_RATE_HZ
+            if at_s - reported_s >= SPEAKER_PROGRESS_EVERY_S:
+                reported_s = at_s
+                record = progress_record(at_s, duration_s, time.monotonic() - since, 0)
+                emit({**record, "stage": SPEAKER_STAGE})
+        return finder.finish()
+    except TranscribeError:
+        raise
+    except Exception as exc:  # noqa: BLE001 — the file still imports, without labels
+        reason = (str(exc).strip().splitlines() or [type(exc).__name__])[0]
+        warn(f"could not tell the speakers apart ({reason}); they are not labelled")
+        return []
 
 
 def progress_record(
@@ -556,6 +637,8 @@ class _Human:
     def _progress(self, record: dict) -> None:
         total = record["duration_s"]
         text = _clock(record["position_s"])
+        if record.get("stage") == SPEAKER_STAGE:
+            text = f"finding speakers: {text}"
         if total:
             share = min(100, int(100 * record["position_s"] / total))
             text = f"{text} / {_clock(total)} ({share}%)"
@@ -596,6 +679,11 @@ def main(argv: list[str] | None = None) -> int:
         metavar="DIR",
         help=f"output directory (default: {config.TRANSCRIPT_DIR})",
     )
+    parser.add_argument(
+        "--speakers",
+        action="store_true",
+        help="tell the voices apart and label them Speaker 1, Speaker 2, …",
+    )
     parser.add_argument("--json", action="store_true", help="emit progress as JSON lines on stdout")
     parser.add_argument("--version", action="version", version=f"vinowhisper {VERSION}")
     args = parser.parse_args(argv)
@@ -615,6 +703,7 @@ def main(argv: list[str] | None = None) -> int:
             language=args.language,
             task=args.task,
             detector=vad.detector,
+            finder=speakers.finder if args.speakers else None,
         )
     except KeyboardInterrupt:
         return _fail(args.json, "cancelled; nothing was saved", 130)

@@ -59,6 +59,7 @@ struct Import {
     name: String,
     position_s: f64,
     duration_s: Option<f64>,
+    finding_speakers: bool,
     pid: Option<u32>,
     cancelled: bool,
     warnings: Vec<String>,
