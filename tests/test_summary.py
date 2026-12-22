@@ -586,3 +586,9 @@ def test_a_speaker_label_is_not_an_invented_name():
     assert summary.points_in("- The budget is late, said Speaker 2.", part) == [
         "- The budget is late, said Speaker 2. [00:00]"
     ]
+
+
+@pytest.mark.parametrize("head", ["[00:00] Speaker " + "1" * 290 + ": ", "[" + "1" * 290 + ":00] "])
+def test_a_crafted_paragraph_head_is_not_repeated_on_every_piece(head):
+    text = head + " ".join(["word"] * 400)
+    assert sum(len(part) for part in summary.chunks(text, limit=300)) < 2 * len(text)

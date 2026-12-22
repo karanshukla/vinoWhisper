@@ -16,6 +16,7 @@ from .llm import Preempted
 # About 2,000 tokens of English, inside MAX_PROMPT_LEN=3072 with the prompt around it.
 CHUNK_CHARS = 7000
 CHUNK_TOKENS = 400
+MAX_HEAD_CHARS = 64
 TITLE_TOKENS = 24
 OVERVIEW_TOKENS = 128
 KEY_POINTS = 8
@@ -35,7 +36,7 @@ TRAY_SOCKET = "vinowhisper-tray.sock"
 
 _STAMP_IN_TEXT = re.compile(r"\[(\d{2,}):(\d{2})\]")
 _PARAGRAPH_HEAD = re.compile(
-    rf"{_STAMP_IN_TEXT.pattern} (?:(?:{events.LANE_YOU}|{events.LANE_THEM}|Speaker \d+): )?"
+    rf"{_STAMP_IN_TEXT.pattern} (?:(?:{events.LANE_YOU}|{events.LANE_THEM}|Speaker \d{{1,4}}): )?"
 )
 # What the model writes on its own: "[06:32]" anywhere, "14:22 " to open a line, "(0:02)" to end one.
 _STAMP_WRITTEN = re.compile(r"[\[(]\d{1,}:\d{2}[\])]|^\d{1,}:\d{2}\b[:.]?")
@@ -107,6 +108,9 @@ def paragraphs(transcript: str) -> list[str]:
 def _split_long(paragraph: str, limit: int) -> list[str]:
     head = _PARAGRAPH_HEAD.match(paragraph)
     prefix = head.group(0) if head else ""
+    # (pinned by `test_summary.py::test_a_crafted_paragraph_head_is_not_repeated_on_every_piece`)
+    if len(prefix) > MAX_HEAD_CHARS:
+        prefix = ""
     pieces: list[str] = []
     current = ""
     for word in paragraph.split():
