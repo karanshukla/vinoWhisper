@@ -395,6 +395,23 @@ def test_stalled_for_tracks_silence_mid_generate_and_resets_on_tokens(genai):
     assert model.stalled_for() is None
 
 
+@pytest.mark.parametrize(("device", "stalled"), [("NPU", 200.0), ("GPU.0", 200.0), ("CPU", None)])
+def test_a_cpu_slow_to_its_first_token_is_not_stalled(genai, device, stalled):
+    now = [0.0]
+    seen = []
+
+    class SlowPipe(_Pipe):
+        def generate(self, prompt, generation_config, streamer):
+            now[0] = 200.0
+            seen.append(model.stalled_for())
+            return "done"
+
+    model = _loaded(SlowPipe(), clock=lambda: now[0])
+    model.device = device
+    model.generate("S", "U", 8)
+    assert seen == [stalled]
+
+
 def test_stalled_for_clears_after_an_error(genai):
     class Broken(_Pipe):
         def generate(self, prompt, generation_config, streamer):

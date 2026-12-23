@@ -1,6 +1,7 @@
 use vino_ui::egui::{Theme, Ui};
 use vino_ui::overlay::{self, CaptionCard, Ink, Surface};
 
+use crate::bidi;
 use crate::captions::{Block, Captions, Span, Tone};
 use crate::dictation::Pill;
 use crate::rollup;
@@ -81,11 +82,19 @@ impl Painter {
 
     pub fn paint_pill(&mut self, frame: Frame, pill: &Pill) {
         let tone = if pill.status { Ink::Muted } else { Ink::Text };
-        let text = overlay::Span::new(pill.text.clone(), tone);
+        let text = overlay::Span::new(pill_text(&pill.text), tone);
         draw(&mut self.surface, frame, |ui| {
             overlay::pill(ui, ink(pill.tone), pill.level.map(meter), &text);
         });
     }
+}
+
+fn pill_text(text: &str) -> String {
+    let span = overlay::Span::new(text, Ink::Text);
+    bidi::in_visual_order(vec![span], bidi::base_level([text]))
+        .into_iter()
+        .map(|span| span.text)
+        .collect()
 }
 
 fn draw(surface: &mut Surface, frame: Frame, ui: impl FnMut(&mut Ui)) {
@@ -100,15 +109,18 @@ fn rows(
     let words = &block.words[rollup::from_top(&block.words, *top)..];
     let lines = rollup::wrap(words, fits);
     let shown = rollup::roll(words, &lines, top, overlay::CAPTION_LINES, block.message);
+    let base = bidi::base_level(block.words.iter().map(|word| word.text.as_str()));
     let row = |line: &Vec<usize>| {
-        line.iter()
+        let spans = line
+            .iter()
             .enumerate()
             .map(|(i, &at)| {
                 let space = if i == 0 { "" } else { " " };
                 let text = format!("{space}{}", words[at].text);
                 overlay::Span::new(text, ink(words[at].tone))
             })
-            .collect()
+            .collect();
+        bidi::in_visual_order(spans, base)
     };
     lines[shown].iter().map(row).collect()
 }
@@ -160,6 +172,16 @@ mod tests {
             painted(&mut painter, TextSize::Large, 1.5, &captions)
         };
         assert_ne!(paint(&["hello"]), paint(&["goodbye"]));
+    }
+
+    #[test]
+    fn a_right_to_left_caption_runs_from_the_right_in_both_overlays() {
+        let captions = cycle(&["שלום", "עולם"]);
+        let block = captions.word_blocks().remove(0);
+        let row = rows(&block, &mut None, &|_| true).remove(0);
+        let text: String = row.into_iter().map(|span| span.text).collect();
+        assert_eq!(text, "עולם שלום");
+        assert_eq!(pill_text("שלום עולם"), "עולם שלום");
     }
 
     #[test]

@@ -1037,7 +1037,8 @@ a known-bad toolchain.
 - The theme comes from the Settings portal on a connection of its own, because the portal refuses to register an app
   id on a connection that has already made another call. A portal with no `color-scheme` yet answers NotFound and
   still signals later changes, so that error must not end the watch.
-- egui does not reorder right-to-left text. cosmic-text did.
+- egui does not reorder right-to-left text. cosmic-text did. Since 2026-12-23 `tray/src/bidi.rs` puts each row in
+  visual order first. Rows still start at the left edge, since vino-ui's lanes have no right alignment.
 
 ## Known gotchas
 
