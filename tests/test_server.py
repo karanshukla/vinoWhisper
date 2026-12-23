@@ -577,6 +577,13 @@ def test_parse_prepare_for_sleep_reads_logind_booleans(line, expected):
     assert server.parse_prepare_for_sleep(line) is expected
 
 
+def test_the_flatpaks_sleep_monitor_on_the_host_ends_with_the_sandbox(monkeypatch):
+    monkeypatch.setattr(server.sandbox, "flatpak_id", lambda: "io.github.karanshukla.vinowhisper")
+    argv = server._sleep_monitor_argv()
+    assert argv is not None
+    assert argv[:4] == ["flatpak-spawn", "--host", "--watch-bus", "gdbus"]
+
+
 def test_sleep_watcher_pauses_summaries_and_resumes_on_wake(monkeypatch):
     monkeypatch.setattr(server, "_sleeping", False)
     monkeypatch.setattr(server, "_npu_in_flight", 0)

@@ -37,6 +37,11 @@ def host_argv(argv: list[str]) -> list[str]:
     return [SPAWN, "--host", *argv]
 
 
+# For a command that never ends by itself: it stops with this sandbox, however that ends.
+def host_monitor_argv(argv: list[str]) -> list[str]:
+    return [SPAWN, "--host", "--watch-bus", *argv]
+
+
 def instance_argv(argv: list[str]) -> list[str]:
     # A sandbox of its own, of the newest installed build: what is started plainly dies
     # with the window or command whose sandbox it was started in.

@@ -311,7 +311,7 @@ def _sleep_monitor_argv() -> list[str] | None:
         "/org/freedesktop/login1",
     ]
     if sandbox.flatpak_id() is not None:
-        return sandbox.host_argv(argv)
+        return sandbox.host_monitor_argv(argv)
     if shutil.which("gdbus") is None:
         return None
     return argv
