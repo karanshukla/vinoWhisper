@@ -186,9 +186,11 @@ class CleanupModel:
     def loaded(self) -> bool:
         return self._pipe is not None
 
+    # Only a device can hang; a CPU that has produced nothing is still reading the prompt (pinned by
+    # `test_llm.py::test_a_cpu_slow_to_its_first_token_is_not_stalled`).
     def stalled_for(self) -> float | None:
-        last = self._last_progress_at
-        if last is None:
+        last, device = self._last_progress_at, self.device
+        if last is None or (device is not None and devices.kind_of(device) == "CPU"):
             return None
         return max(0.0, self._clock() - last)
 
