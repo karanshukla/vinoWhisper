@@ -3,7 +3,7 @@ use super::*;
 impl SettingsWindow {
     // Present until its status says otherwise, as setup leaves it.
     pub(super) fn whisper_present(&self) -> bool {
-        let state = self.whisper_model.lock().unwrap();
+        let state = crate::lock(&self.whisper_model);
         !matches!(&state.status, Some(Ok(status)) if !status.present)
     }
 
@@ -73,7 +73,7 @@ impl SettingsWindow {
         let ctx = ctx.clone();
         std::thread::spawn(move || {
             let status = model::status(tool);
-            model.lock().unwrap().status = Some(status);
+            crate::lock(&model).status = Some(status);
             ctx.request_repaint();
         });
     }
@@ -82,7 +82,7 @@ impl SettingsWindow {
         let model = self.model_state(tool);
         let ctx = ctx.clone();
         {
-            let mut state = model.lock().unwrap();
+            let mut state = crate::lock(&model);
             state.busy = true;
             state.error.clear();
             if action == "fetch" {
@@ -92,12 +92,12 @@ impl SettingsWindow {
         std::thread::spawn(move || {
             let result = model::run(tool, action, |line| {
                 if let Line::Progress { done, total } = line {
-                    model.lock().unwrap().fetching = Some((done, total));
+                    crate::lock(&model).fetching = Some((done, total));
                     ctx.request_repaint();
                 }
             });
             let status = model::status(tool);
-            let mut state = model.lock().unwrap();
+            let mut state = crate::lock(&model);
             state.busy = false;
             state.fetching = None;
             state.error = result.err().unwrap_or_default();

@@ -146,7 +146,7 @@ impl SessionsWindow {
     fn refresh(&self, ctx: &egui::Context) {
         let state = Arc::clone(&self.state);
         {
-            let mut state = state.lock().unwrap();
+            let mut state = crate::lock(&state);
             if state.refreshing {
                 return;
             }
@@ -155,7 +155,7 @@ impl SessionsWindow {
         let ctx = ctx.clone();
         std::thread::spawn(move || {
             let listing = sessions::list();
-            let mut state = state.lock().unwrap();
+            let mut state = crate::lock(&state);
             state.listing = Some(listing);
             state.listed_at = Some(std::time::Instant::now());
             state.refreshing = false;
@@ -165,7 +165,7 @@ impl SessionsWindow {
     }
 
     fn follow_summaries(&self, ctx: &egui::Context) {
-        let state = self.state.lock().unwrap();
+        let state = crate::lock(&self.state);
         let working = matches!(&state.listing, Some(Ok(listing)) if listing.working());
         if !working {
             return;
@@ -183,13 +183,13 @@ impl SessionsWindow {
     fn open(&self, ctx: &egui::Context, target: Target) {
         let state = Arc::clone(&self.state);
         let ctx = ctx.clone();
-        state.lock().unwrap().viewer = Viewer {
+        crate::lock(&state).viewer = Viewer {
             target: Some(target.clone()),
             ..Viewer::default()
         };
         std::thread::spawn(move || {
             let text = sessions::show(&target.path, target.part);
-            let mut state = state.lock().unwrap();
+            let mut state = crate::lock(&state);
             // A quicker second click has replaced it.
             if state.viewer.target.as_ref() == Some(&target) {
                 state.viewer.text = Some(text);
@@ -203,14 +203,14 @@ impl SessionsWindow {
         let state = Arc::clone(&self.state);
         let ctx = ctx.clone();
         {
-            let mut state = state.lock().unwrap();
+            let mut state = crate::lock(&state);
             state.busy = true;
             state.error.clear();
         }
         std::thread::spawn(move || {
             let result = sessions::act(action, path.as_deref());
             let listing = sessions::list();
-            let mut locked = state.lock().unwrap();
+            let mut locked = crate::lock(&state);
             locked.busy = false;
             locked.error = result.err().unwrap_or_default();
             locked.listing = Some(listing);
@@ -231,7 +231,21 @@ impl SessionsWindow {
         let p = theme::palette(ctx);
         let header = theme::header(ctx, self.kde_header.as_ref(), self.focused);
         self.follow_reading(ctx);
-        let state = self.state.lock().unwrap().clone();
+        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
+            if self.confirm_delete.is_some() {
+                self.confirm_delete = None;
+            } else if self.export_dialog.is_some() {
+                self.export_dialog = None;
+            } else {
+                let mut locked = crate::lock(&self.state);
+                if locked.viewer.target.is_some() {
+                    locked.viewer = Viewer::default();
+                    drop(locked);
+                    self.reading = None;
+                }
+            }
+        }
+        let state = crate::lock(&self.state).clone();
         let viewing = state.viewer.target.is_some();
 
         egui::Panel::top("header")
@@ -341,7 +355,7 @@ impl vino_ui::eframe::App for SessionsWindow {
             self.save_transcripts = Settings::load().save_transcripts;
         }
         self.focused = focused;
-        let relist = std::mem::take(&mut self.state.lock().unwrap().relist);
+        let relist = std::mem::take(&mut crate::lock(&self.state).relist);
         if regained || relist || !self.listed_once {
             self.listed_once = true;
             self.refresh(ctx);

@@ -84,6 +84,7 @@ pub enum Command {
     Toggle,
     Quit,
     Theme(Theme),
+    HighContrast(bool),
     Reload(mpsc::Sender<ipc::Reply>),
     QueryShortcuts(mpsc::Sender<ipc::Reply>),
     SetSource(Source),
@@ -389,6 +390,11 @@ impl App {
             Command::Quit => self.quit(),
             Command::Theme(theme) => {
                 self.painter.set_theme(theme);
+                self.draw();
+                self.draw_pill();
+            }
+            Command::HighContrast(high) => {
+                self.painter.set_high_contrast(high);
                 self.draw();
                 self.draw_pill();
             }

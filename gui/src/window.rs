@@ -261,7 +261,7 @@ impl vino_ui::eframe::App for SettingsWindow {
         }
         self.focused = focused;
         self.refresh_the_page_shown(ctx, regained);
-        if let Some(reason) = self.refused.lock().unwrap().take() {
+        if let Some(reason) = crate::lock(&self.refused).take() {
             // The tray put the file back.
             self.speech = Speech::load();
             self.notice = Some(reason);
@@ -327,7 +327,7 @@ impl SettingsWindow {
             let refused = Arc::clone(&self.refused);
             let ctx = ctx.clone();
             forward::reload_tray(move |reason| {
-                *refused.lock().unwrap() = Some(reason);
+                *crate::lock(&refused) = Some(reason);
                 ctx.request_repaint();
             });
         }
@@ -344,7 +344,7 @@ impl SettingsWindow {
         let window = ctx.content_rect().width();
         let wide = window >= widgets::SIDEBAR_FROM;
         let mut saved = Saved::default();
-        let tray = match &*self.shortcuts.lock().unwrap() {
+        let tray = match &*crate::lock(&self.shortcuts) {
             Shortcuts::Stopped => Some((ChipKind::Warn, "Tray not running")),
             Shortcuts::Bound { .. } | Shortcuts::Unavailable => {
                 Some((ChipKind::Neutral, "Running in the tray"))

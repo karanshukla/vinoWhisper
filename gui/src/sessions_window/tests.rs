@@ -1255,3 +1255,66 @@ fn a_long_viewer_subtitle_does_not_overlap_the_header_actions() {
         "subtitle {subtitle:?} overlapped action button {open_in:?}"
     );
 }
+
+#[test]
+fn escape_closes_confirm_delete_then_export_dialog_then_viewer() {
+    let mut harness = harness(true);
+    {
+        let mut state = harness.state_mut().window.state.lock().unwrap();
+        state.listing = Some(Ok(listing()));
+        state.viewer = reading("transcript", "[00:00] One.\n");
+    }
+    harness.state_mut().window.confirm_delete = Some("/t/b.vwsession".into());
+    harness.state_mut().window.export_dialog = Some(ExportDialog {
+        path: "/t/b.vwsession".into(),
+        scope: Scope::Transcript,
+        format: Format::Markdown,
+        has_summary: false,
+    });
+    harness.run();
+
+    harness.key_press(egui::Key::Escape);
+    harness.run();
+    assert!(harness.state().window.confirm_delete.is_none());
+    assert!(harness.state().window.export_dialog.is_some());
+    assert!(
+        harness
+            .state()
+            .window
+            .state
+            .lock()
+            .unwrap()
+            .viewer
+            .target
+            .is_some()
+    );
+
+    harness.key_press(egui::Key::Escape);
+    harness.run();
+    assert!(harness.state().window.export_dialog.is_none());
+    assert!(
+        harness
+            .state()
+            .window
+            .state
+            .lock()
+            .unwrap()
+            .viewer
+            .target
+            .is_some()
+    );
+
+    harness.key_press(egui::Key::Escape);
+    harness.run();
+    assert!(
+        harness
+            .state()
+            .window
+            .state
+            .lock()
+            .unwrap()
+            .viewer
+            .target
+            .is_none()
+    );
+}

@@ -2,7 +2,7 @@ use super::*;
 
 impl SettingsWindow {
     pub(super) fn cleanup(&mut self, ui: &mut egui::Ui) {
-        let state = self.model.lock().unwrap().clone();
+        let state = crate::lock(&self.model).clone();
         let known = match &state.status {
             Some(Ok(status)) => Some(status.clone()),
             _ => None,

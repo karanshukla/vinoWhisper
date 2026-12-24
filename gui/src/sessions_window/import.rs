@@ -5,7 +5,7 @@ impl SessionsWindow {
     pub(super) fn import(&self, ctx: &egui::Context) {
         let state = Arc::clone(&self.state);
         {
-            let mut state = state.lock().unwrap();
+            let mut state = crate::lock(&state);
             if state.import.is_some() {
                 return;
             }
@@ -17,7 +17,7 @@ impl SessionsWindow {
         let ctx = ctx.clone();
         std::thread::spawn(move || {
             let result = importer(&mut |event| {
-                let mut locked = state.lock().unwrap();
+                let mut locked = crate::lock(&state);
                 if let Some(import) = locked.import.as_mut() {
                     match event {
                         ImportEvent::Chosen(name) => import.name = name,
@@ -40,7 +40,7 @@ impl SessionsWindow {
                 drop(locked);
                 ctx.request_repaint();
             });
-            let mut locked = state.lock().unwrap();
+            let mut locked = crate::lock(&state);
             let import = locked.import.take().unwrap_or_default();
             let cancelled = import.cancelled;
             locked.import_warnings = import.warnings;
@@ -59,7 +59,7 @@ impl SessionsWindow {
     }
 
     pub(super) fn cancel_import(&self) {
-        let mut state = self.state.lock().unwrap();
+        let mut state = crate::lock(&self.state);
         if let Some(import) = state.import.as_mut() {
             import.cancelled = true;
             if let Some(pid) = import.pid {
@@ -118,7 +118,7 @@ impl SessionsWindow {
             });
         }
         if dismissed || warned {
-            let mut state = self.state.lock().unwrap();
+            let mut state = crate::lock(&self.state);
             if dismissed {
                 state.imported = None;
             }

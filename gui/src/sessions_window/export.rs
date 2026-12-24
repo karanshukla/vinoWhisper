@@ -19,13 +19,13 @@ impl SessionsWindow {
         let exporter = Arc::clone(&self.exporter);
         let ctx = ctx.clone();
         {
-            let mut state = state.lock().unwrap();
+            let mut state = crate::lock(&state);
             state.exporting = true;
             state.exported = None;
         }
         std::thread::spawn(move || {
             let result = exporter(&request);
-            let mut state = state.lock().unwrap();
+            let mut state = crate::lock(&state);
             state.exporting = false;
             state.exported = result.transpose();
             drop(state);
@@ -130,7 +130,7 @@ impl SessionsWindow {
             Err(why) => widgets::toast(ui.ctx(), Tone::Error, &format!("Export failed: {why}")),
         };
         if dismissed {
-            self.state.lock().unwrap().exported = None;
+            crate::lock(&self.state).exported = None;
         }
     }
 }
