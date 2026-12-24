@@ -109,12 +109,13 @@ class BaseTranscriber:
 
         pieces: queue.Queue = queue.Queue()
         streamed = False
+        abandoned = threading.Event()
 
         def streamer(text_piece: str) -> bool:
             nonlocal streamed
             streamed = True
             pieces.put(text_piece)
-            return False  # keep generating
+            return abandoned.is_set()
 
         def run() -> None:
             try:
@@ -159,6 +160,8 @@ class BaseTranscriber:
                     raise piece
                 yield piece
         finally:
+            # (pinned by `test_device_reset.py::test_a_client_that_hangs_up_stops_the_model`)
+            abandoned.set()
             thread.join(timeout=config.REQUEST_TIMEOUT_S)
 
     def _reload_after_reset(self, error: str) -> None:

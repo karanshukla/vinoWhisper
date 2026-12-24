@@ -1,3 +1,4 @@
+import re
 import unicodedata
 import zlib
 from difflib import SequenceMatcher
@@ -10,6 +11,9 @@ _MIN_ANCHOR_COVERAGE = 0.4
 
 _MAX_CONSECUTIVE_REPEATS = 3
 _MAX_REPEAT_UNIT_CHARS = 50
+_REPEATED = re.compile(
+    rf"(.{{1,{_MAX_REPEAT_UNIT_CHARS}}}?)\1{{{_MAX_CONSECUTIVE_REPEATS},}}", re.DOTALL
+)
 
 _MAX_REPEAT_UNIT_WORDS = 6
 
@@ -54,29 +58,7 @@ def is_loop(text: str) -> bool:
 
 
 def collapse_repeats(text: str) -> str:
-    n = len(text)
-    out: list[str] = []
-    i = 0
-    while i < n:
-        collapsed = False
-        for unit_len in range(1, _MAX_REPEAT_UNIT_CHARS + 1):
-            if i + unit_len > n:
-                break
-            unit = text[i : i + unit_len]
-            reps = 1
-            j = i + unit_len
-            while text[j : j + unit_len] == unit:
-                reps += 1
-                j += unit_len
-            if reps > _MAX_CONSECUTIVE_REPEATS:
-                out.append(unit * _MAX_CONSECUTIVE_REPEATS)
-                i = j
-                collapsed = True
-                break
-        if not collapsed:
-            out.append(text[i])
-            i += 1
-    return "".join(out)
+    return _REPEATED.sub(lambda run: run.group(1) * _MAX_CONSECUTIVE_REPEATS, text)
 
 
 def collapse_word_repeats(words: list[str]) -> list[str]:

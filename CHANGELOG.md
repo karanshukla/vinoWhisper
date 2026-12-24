@@ -10,6 +10,13 @@ hand-refined — the release workflow reads its notes from here, so edits stick.
 
 ## [Unreleased]
 
+### ⚡ Performance
+
+- **Captions stop decoding during a pause.** The last 12 seconds used to be decoded again and again until the speech left the window, and Whisper sometimes made up words there. In a test with long pauses, less than half the decodes were left.
+- **Captions use less CPU when nothing is playing.** The check for a muted output runs every 10 seconds instead of on every cycle, and never for the microphone.
+- **The server stops transcribing when the app that asked has gone**, so the next request doesn't wait for it.
+- **Less CPU for dictation and for preparing audio.** numpy's OpenBLAS runs on one thread. Set `OPENBLAS_NUM_THREADS` to change that.
+
 ### 🐛 Bug Fixes
 
 - **Arabic and Hebrew captions read in the right order again**, in the captions and the dictation pill. 1.12.0 showed the words from left to right.

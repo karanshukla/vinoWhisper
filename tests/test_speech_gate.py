@@ -146,6 +146,77 @@ def test_speech_is_decoded(loop):
     assert _Client.decoded == 2 and len(cycles) == 2
 
 
+def _paused(monkeypatch, speech_checks, checks, transcripts):
+    """`speech_checks` cycles of speech, then a pause with the window still holding it."""
+    heard = iter([True] * speech_checks * 10 + [False] * checks * 10)
+    said = iter(transcripts)
+
+    class Longer(_Recorder):
+        def check_alive(self):
+            if self.checks >= checks:
+                raise KeyboardInterrupt
+            self.checks += 1
+            for _ in range(10):
+                self.tap(np.zeros(CHUNK, dtype=np.float32))
+
+    class Scripted(_Client):
+        def transcribe(self, samples):
+            _Client.decoded += 1
+            return next(said), 0.1
+
+    monkeypatch.setattr(caption, "Recorder", Longer)
+    monkeypatch.setattr(caption, "TranscriptionClient", Scripted)
+    gate = caption.SpeechGate(lambda chunk: 0.9 if next(heard) else 0.1)
+    stream = caption.caption_events("output", None, 12.0, gate=lambda warnings: gate)
+    return [e for e in stream if isinstance(e, events.Cycle | events.Silence)]
+
+
+def test_a_pause_is_left_alone_after_two_decodes_with_nothing_pending(loop, monkeypatch):
+    stream = _paused(monkeypatch, 1, 6, ["that is all"] * 6)
+
+    assert [type(e) for e in stream] == [events.Cycle] * 3 + [events.Silence] * 3
+    assert [w for e in stream[:3] for w in e.confirmed] == ["that", "is", "all"]
+
+
+def test_a_pause_with_words_pending_is_still_decoded(loop, monkeypatch):
+    # Whisper changes its mind about the last word until the fourth decode.
+    said = ["that is", "that is all", "that is a", "that is all", "that is all", "that is all"]
+    stream = _paused(monkeypatch, 1, 7, said)
+
+    cycles = [e for e in stream if isinstance(e, events.Cycle)]
+    assert [w for e in cycles for w in e.confirmed] == ["that", "is", "all"]
+    assert isinstance(stream[-1], events.Silence)
+
+
+def test_speech_after_a_skipped_pause_is_decoded_at_once():
+    lane = caption._Lane("", "output", None, _gate([True]), None)
+    decoded = [not lane.nothing_left_to_hear(lane.speech.speech_ended_at) for _ in range(4)]
+    lane.speech._detect = lambda chunk: 0.9
+    lane.speech.tap(np.zeros(CHUNK, dtype=np.float32))
+
+    assert decoded == [True, True, False, False]
+    assert not lane.nothing_left_to_hear(lane.speech.speech_ended_at)
+
+
+def test_without_a_working_gate_a_pause_is_always_decoded():
+    ungated = caption._Lane("", "output", None, None, None)
+    broken = caption._Lane("", "output", None, _gate([True]), None)
+    broken.speech._detect = None
+
+    for lane in (ungated, broken):
+        assert not any(lane.nothing_left_to_hear(0) for _ in range(5))
+
+
+def test_characterization_a_skipped_pause_reads_as_zero_silence(loop, monkeypatch):
+    """characterization: the window still holds speech, so the silence clock has not started.
+    Counting the skipped cycles would move paragraph breaks, auto-hide and the "no speech"
+    notice earlier than they were when the same pause was decoded over and over."""
+    stream = _paused(monkeypatch, 1, 6, ["that is all"] * 6)
+    skipped = [e for e in stream if isinstance(e, events.Silence)]
+
+    assert skipped and all(e.elapsed_s == 0.0 and e.no_speech for e in skipped)
+
+
 def test_a_detector_that_cannot_load_is_a_warning_on_ready(loop):
     def unavailable(warnings):
         warnings.append("speech detector unavailable")

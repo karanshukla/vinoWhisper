@@ -79,6 +79,8 @@ tray and window: `docs/development.md`.
 - **The transcript is append-only.** A printed word is never revised, so a false positive in the stitcher deletes
   a real word for good. Punctuation is Whisper's; only paragraphs are inferred, and a break is applied when the
   next word arrives.
+- **A pause stops being decoded after two decodes with nothing pending.** Those cycles emit `Silence` with
+  `elapsed_s` 0, so paragraph breaks and auto-hide keep their timing.
 - The terminal UI is Rich, and it is meant to be turned on and left. Don't grow it into a Textual app.
 - `Live.update()` needs `refresh=True`, or a redraw in between paints stale numbers.
 - `collapse_repeats` and `collapse_word_repeats` run on the raw cycle in `push`, never only on the words about to
