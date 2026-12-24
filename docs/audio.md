@@ -34,7 +34,8 @@ Audio below `config.SILENCE_RMS_THRESHOLD` is skipped to save NPU cycles. Becaus
 Whisper tries to transcribe non-speech audio if it passes the RMS gate. By default, the caption loop runs each chunk through Silero VAD (`vad.py`) on the CPU:
 
 - Windows without enough detected speech are skipped (`Silence` with `no_speech` set), and the UI shows "no speech" instead of "no signal".
+- During a pause, the window still holds the last speech. The loop stops decoding it after two decodes in a row with no words waiting to be confirmed, and starts again when Silero hears new speech.
 - Non-speech gaps between utterances are attenuated before gain normalization so background music or hum does not reach Whisper.
 
-Pass `--no-speech-gate` to disable Silero VAD. Note that Silero detects voice-like energy rather than intelligible words, so mumbled or distorted speech still passes; filtering unintelligible speech would require token confidence scores that the NPU static pipeline does not expose.
+Pass `--no-speech-gate` to disable Silero VAD. Pauses are then decoded too. Note that Silero detects voice-like energy rather than intelligible words, so mumbled or distorted speech still passes; filtering unintelligible speech would require token confidence scores that the NPU static pipeline does not expose.
 

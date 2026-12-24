@@ -38,6 +38,9 @@ from .stitch import Stitcher, strip_controls
 from .version import VERSION
 
 _SILENCE_NOTICE_AFTER_S = 45.0
+_SINK_RECHECK_S = 10.0
+
+_SETTLED_DECODES = 2
 
 _SILENCE_NOTICE = """
 [vinowhisper] {seconds:.0f}s with no signal on the capture target.{muted}
@@ -73,11 +76,18 @@ class SpeechGate:
         self._lock = threading.Lock()
         self._chunks: deque[tuple[int, bool]] = deque()
         self._held = 0
+        self._tapped = 0
+        self._speech_ended_at = 0
         self._capacity = int(config.MAX_WINDOW_S * config.SAMPLE_RATE_HZ)
 
     @property
     def active(self) -> bool:
         return self._detect is not None
+
+    @property
+    def speech_ended_at(self) -> int:
+        with self._lock:
+            return self._speech_ended_at
 
     # Runs on the capture thread, once per chunk, in step with the ring buffer.
     def tap(self, chunk: np.ndarray) -> None:
@@ -92,6 +102,9 @@ class SpeechGate:
         with self._lock:
             self._chunks.append((chunk.size, speech))
             self._held += chunk.size
+            self._tapped += chunk.size
+            if speech:
+                self._speech_ended_at = self._tapped
             while self._chunks and self._held - self._chunks[0][0] >= self._capacity:
                 self._held -= self._chunks.popleft()[0]
 
@@ -183,21 +196,35 @@ class AgreedLanguage:
 
 
 class _SilenceClock:
-    def __init__(self) -> None:
+    def __init__(self, hears_the_sink: bool = True) -> None:
+        self._hears_the_sink = hears_the_sink
         self._since: float | None = None
+        self._asked_at: float | None = None
+        self._muted: bool | None = None
 
     def reset(self) -> None:
         self._since = None
+        self._asked_at = None
+
+    # Each ask is a process or two (pinned by
+    # `test_silence_clock.py::test_a_long_silence_asks_about_the_sink_every_ten_seconds`).
+    def _sink_muted(self, now: float) -> bool | None:
+        if self._asked_at is None or now - self._asked_at >= _SINK_RECHECK_S:
+            self._asked_at = now
+            self._muted = sink_muted()
+        return self._muted
 
     def event(self, level: float, no_speech: bool) -> events.Silence:
         now = time.monotonic()
         self._since = now if self._since is None else self._since
         elapsed_s = now - self._since
-        ask_the_sink = elapsed_s >= _SILENCE_NOTICE_AFTER_S and not no_speech
+        ask_the_sink = (
+            self._hears_the_sink and elapsed_s >= _SILENCE_NOTICE_AFTER_S and not no_speech
+        )
         return events.Silence(
             elapsed_s=elapsed_s,
             rms=level,
-            sink_muted=sink_muted() if ask_the_sink else None,
+            sink_muted=self._sink_muted(now) if ask_the_sink else None,
             no_speech=no_speech,
         )
 
@@ -221,11 +248,27 @@ class _Lane:
     speech: SpeechGate | None
     tap: Callable[[np.ndarray], None] | None
     stitcher: Stitcher = field(default_factory=Stitcher)
-    silence: _SilenceClock = field(default_factory=_SilenceClock)
+    silence: _SilenceClock = field(init=False)
     language: AgreedLanguage = field(default_factory=AgreedLanguage)
     last_cycle_at_s: float = 0.0
     last_commit_at_s: float = 0.0
     recorder: Recorder | EchoRecorder | None = None
+    speech_ended_at: int = 0
+    settled_decodes: int = 0
+
+    def __post_init__(self) -> None:
+        self.silence = _SilenceClock(hears_the_sink=self.source == "output")
+
+    # (pinned by `test_speech_gate.py::test_a_pause_is_left_alone_after_two_decodes_with_nothing_pending`,
+    # `test_speech_gate.py::test_a_pause_with_words_pending_is_still_decoded`)
+    def nothing_left_to_hear(self, speech_ended_at: int) -> bool:
+        if self.speech is None or not self.speech.active:
+            return False
+        if speech_ended_at != self.speech_ended_at or self.stitcher.pending:
+            self.speech_ended_at = speech_ended_at
+            self.settled_decodes = 0
+        self.settled_decodes += 1
+        return self.settled_decodes > _SETTLED_DECODES
 
     def started(self) -> Recorder | EchoRecorder:
         if self.recorder is None:
@@ -272,6 +315,8 @@ def _cycle(
     captured_s = recorder.captured_s
     hop_s = captured_s - lane.last_cycle_at_s
 
+    # Before the window is read, so speech landing in between counts as new next time.
+    speech_ended_at = lane.speech.speech_ended_at if lane.speech else 0
     stalled_for_s = recorder.captured_s - lane.last_commit_at_s
     window = recorder.window(stall_window_s(window_s, stalled_for_s, health.get("task", "")))
     lane.last_cycle_at_s = recorder.captured_s
@@ -286,6 +331,12 @@ def _cycle(
         )
         return
     lane.silence.reset()
+    if lane.nothing_left_to_hear(speech_ended_at):
+        # (pinned by `test_speech_gate.py::test_characterization_a_skipped_pause_reads_as_zero_silence`)
+        yield events.Silence(
+            elapsed_s=0.0, rms=level, sink_muted=None, no_speech=True, lane=lane.name
+        )
+        return
 
     window, gain = audio.normalize(heard_window, config.TARGET_RMS, config.MAX_GAIN)
 

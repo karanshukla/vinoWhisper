@@ -1040,6 +1040,28 @@ a known-bad toolchain.
 - egui does not reorder right-to-left text. cosmic-text did. Since 2026-12-23 `tray/src/bidi.rs` puts each row in
   visual order first. Rows still start at the left edge, since vino-ui's lanes have no right alignment.
 
+## Wasted work in the caption loop, 2026-12-23
+
+All measured on a 4-core cloud VM, CPU only, with `OpenVINO/whisper-small.en-int8-ov` where a real model is named. None
+of it has run on an NPU.
+
+- **Pauses.** The speech gate only skipped a window once the speech had left it, so each pause cost up to 12s of
+  decodes of the same audio. The loop now stops after two decodes in a row with nothing pending. Real Whisper behind the
+  real loop, with a virtual clock charging 0.7s per decode: 81s of LibriSpeech with 12s pauses went from 114 decodes
+  to 50, and WER from 8.4% to 6.0% (83 reference words; the difference is two invented "you"s).
+- A skipped cycle reports `Silence` with `elapsed_s` 0. Counting it as silence would have moved paragraph breaks,
+  auto-hide and the "no speech" notice earlier.
+- **OpenBLAS.** Its threads spin between calls. With `OPENBLAS_NUM_THREADS=1`, CPU time went from 227 to 16ms for
+  Canary's features and from 246 to 23ms for Whisper's log-mel. Swapping `@` for `einsum` was tried for the same
+  problem and was slower (7.84ms against 0.30ms).
+- **`pactl`.** 10 minutes with nothing playing started 1,108 processes, and 2,216 with `--source both`, because every
+  silent cycle after 45s asked whether the sink was muted. It asks every 10s now, and never for a microphone.
+- **Hang-ups.** The streamer always returned False, so a client that left kept the model busy to the end. Real Whisper
+  on the CPU now frees the lock 0.12s after the first piece, against about 2.4s. Not known: whether the NPU static
+  pipeline honours the streamer's return value. The server only notices a hang-up when a write fails.
+- `collapse_repeats` is one regex, 2.13 to 0.41ms, with no difference from the old loop on 60,000 random strings.
+- Rewriting the echo canceller's adaptive filter gained nothing and was dropped.
+
 ## Known gotchas
 
 - **NPU static-pipeline requirement, three real bugs found getting there.**

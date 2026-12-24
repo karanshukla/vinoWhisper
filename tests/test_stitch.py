@@ -513,3 +513,18 @@ def test_a_phrase_that_recurs_in_the_confirmed_text_is_not_an_anchor():
 )
 def test_strip_controls_keeps_text_and_drops_what_a_terminal_would_act_on(raw, expected):
     assert strip_controls(raw) == expected
+
+
+def test_a_unit_repeated_three_times_is_kept_and_a_fourth_is_dropped():
+    assert collapse_repeats("ab" * 3) == "ab" * 3
+    assert collapse_repeats("ab" * 4) == "ab" * 3
+
+
+def test_the_longest_unit_collapses_and_one_character_more_does_not():
+    longest = "".join(chr(0x4E00 + n) for n in range(50))
+    assert collapse_repeats(longest * 4) == longest * 3
+    assert collapse_repeats((longest + "x") * 4) == (longest + "x") * 4
+
+
+def test_a_unit_with_a_line_break_in_it_still_collapses():
+    assert collapse_repeats("go\n" * 6) == "go\n" * 3

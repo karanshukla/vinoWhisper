@@ -2,6 +2,7 @@
 device doesn't come back, fall back rather than retry it on every request."""
 
 import sys
+import time
 from types import ModuleType
 
 import numpy as np
@@ -75,3 +76,36 @@ def test_a_device_asked_for_by_name_is_not_swapped(world):
         transcribe(t)
     assert t.device == "NPU"
     assert failures.load() == {}
+
+
+@pytest.fixture
+def endless(world, monkeypatch):
+    """A model that generates until the streamer tells it to stop, or 500 pieces."""
+    said = []
+
+    def generate(self, samples, streamer, **kwargs):
+        for n in range(500):
+            said.append(n)
+            if streamer(f"{n} "):
+                return
+            time.sleep(0.001)
+
+    monkeypatch.setattr(sys.modules["openvino_genai"].WhisperPipeline, "generate", generate)
+    return said
+
+
+def test_a_client_that_hangs_up_stops_the_model(endless):
+    t = WhisperTranscriber(device="auto")
+    t.load()
+    pieces = t.transcribe_stream(np.zeros(16000, dtype=np.float32))
+    assert next(pieces) == "0 "
+    pieces.close()
+
+    assert len(endless) < 500
+    assert not t._lock.locked()
+
+
+def test_a_client_that_stays_gets_every_piece(endless):
+    t = WhisperTranscriber(device="auto")
+    t.load()
+    assert transcribe(t).split() == [str(n) for n in range(500)]
