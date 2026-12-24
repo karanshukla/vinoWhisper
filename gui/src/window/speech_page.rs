@@ -24,14 +24,14 @@ impl SettingsWindow {
     fn recognition(&mut self, ui: &mut egui::Ui) -> bool {
         let mut changed = false;
         widgets::group_label(ui, "Recognition");
-        let canary_state = self.canary_model.lock().unwrap().clone();
+        let canary_state = crate::lock(&self.canary_model).clone();
         changed |= self.settle_canary_delete(&canary_state);
         let model = self.speech.model;
         let canary = match &canary_state.status {
             Some(Ok(status)) => status.present,
             _ => self.canary,
         };
-        let whisper_state = self.whisper_model.lock().unwrap().clone();
+        let whisper_state = crate::lock(&self.whisper_model).clone();
         self.settle_whisper_delete(&whisper_state);
         let whisper = self.whisper_present();
         let installed = |option: SpeechModel| match option {
@@ -137,8 +137,8 @@ impl SettingsWindow {
     }
 
     fn model_files(&mut self, ui: &mut egui::Ui) {
-        let whisper_state = self.whisper_model.lock().unwrap().clone();
-        let canary_state = self.canary_model.lock().unwrap().clone();
+        let whisper_state = crate::lock(&self.whisper_model).clone();
+        let canary_state = crate::lock(&self.canary_model).clone();
         match &whisper_state.status {
             Some(Ok(status)) => self.whisper_rows(ui, status, &whisper_state),
             Some(Err(why)) => {

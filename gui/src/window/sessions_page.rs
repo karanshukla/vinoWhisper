@@ -6,7 +6,7 @@ impl SettingsWindow {
         let ctx = ctx.clone();
         std::thread::spawn(move || {
             let ready = sessions::list().ok().map(|listing| listing.model_ready);
-            *model_ready.lock().unwrap() = ready;
+            *crate::lock(&model_ready) = ready;
             ctx.request_repaint();
         });
     }
@@ -22,7 +22,7 @@ impl SettingsWindow {
     }
 
     fn summaries(&mut self, ui: &mut egui::Ui) {
-        let model_ready = *self.model_ready.lock().unwrap();
+        let model_ready = *crate::lock(&self.model_ready);
         widgets::group_label(ui, "Summaries");
         widgets::group(ui, |ui| {
             let (help, tone) = if model_ready == Some(false) {

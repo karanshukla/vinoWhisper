@@ -79,7 +79,7 @@ impl SessionsWindow {
                 &format!("Action failed: {}", state.error),
             )
         {
-            self.state.lock().unwrap().error.clear();
+            crate::lock(&self.state).error.clear();
         }
         match &state.listing {
             None => {

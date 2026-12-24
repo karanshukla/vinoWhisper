@@ -14,7 +14,7 @@ impl SettingsWindow {
             for _ in 0..PENDING_ASKS {
                 let answer = forward::query_shortcuts();
                 let pending = answer == Shortcuts::Pending;
-                *shortcuts.lock().unwrap() = answer;
+                *crate::lock(&shortcuts) = answer;
                 ctx.request_repaint();
                 if !pending {
                     break;
@@ -25,7 +25,7 @@ impl SettingsWindow {
     }
 
     pub(super) fn shortcuts(&mut self, ui: &mut egui::Ui) {
-        let state = self.shortcuts.lock().unwrap().clone();
+        let state = crate::lock(&self.shortcuts).clone();
         widgets::group_label(ui, "Global shortcuts");
         widgets::group(ui, |ui| match state {
             Shortcuts::Asking | Shortcuts::Pending => {

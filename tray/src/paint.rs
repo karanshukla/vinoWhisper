@@ -21,18 +21,24 @@ fn meter(rms: f32) -> f32 {
     (rms / LOUD_SPEECH_RMS).sqrt().clamp(0.0, 1.0)
 }
 
-fn ink(tone: Tone) -> Ink {
+fn ink(tone: Tone, high_contrast: bool) -> Ink {
     match tone {
         Tone::Caption => Ink::Text,
-        Tone::Pending | Tone::Dim => Ink::Muted,
+        Tone::Pending | Tone::Dim => {
+            if high_contrast {
+                Ink::Text
+            } else {
+                Ink::Muted
+            }
+        }
         Tone::Good => Ink::Good,
         Tone::Warn => Ink::Warn,
         Tone::Bad => Ink::Error,
     }
 }
 
-fn inked(span: &Span) -> overlay::Span {
-    overlay::Span::new(span.text.clone(), ink(span.tone))
+fn inked(span: &Span, high_contrast: bool) -> overlay::Span {
+    overlay::Span::new(span.text.clone(), ink(span.tone, high_contrast))
 }
 
 pub struct Frame<'a> {
@@ -46,6 +52,7 @@ pub struct Painter {
     surface: Surface,
     session: Option<u64>,
     tops: Vec<Option<u64>>,
+    high_contrast: bool,
 }
 
 impl Painter {
@@ -54,11 +61,16 @@ impl Painter {
             surface: Surface::new(),
             session: None,
             tops: Vec::new(),
+            high_contrast: false,
         }
     }
 
     pub fn set_theme(&mut self, theme: Theme) {
         self.surface.set_theme(theme);
+    }
+
+    pub fn set_high_contrast(&mut self, high: bool) {
+        self.high_contrast = high;
     }
 
     pub fn paint(&mut self, frame: Frame, size: TextSize, captions: &Captions) {
@@ -67,24 +79,37 @@ impl Painter {
             self.session = Some(captions.session());
             self.tops = vec![None; blocks.len()];
         }
+        let high_contrast = self.high_contrast;
         let (_, status) = captions.status();
-        let status: Vec<overlay::Span> = status.iter().map(inked).collect();
+        let status: Vec<overlay::Span> = status.iter().map(|s| inked(s, high_contrast)).collect();
         let card = CaptionCard::new(size.caption_px());
         let tops = &mut self.tops;
         draw(&mut self.surface, frame, |ui| {
             let mut lanes = card.show(ui, &status, captions.degraded());
             for (block, top) in blocks.iter().zip(tops.iter_mut()) {
-                let label = block.label.as_ref().map(inked);
-                lanes.lane(ui, label.as_ref(), |fits| rows(block, top, fits));
+                let label = block.label.as_ref().map(|s| inked(s, high_contrast));
+                lanes.lane(ui, label.as_ref(), |fits| {
+                    rows(block, top, high_contrast, fits)
+                });
             }
         });
     }
 
     pub fn paint_pill(&mut self, frame: Frame, pill: &Pill) {
-        let tone = if pill.status { Ink::Muted } else { Ink::Text };
+        let tone = if pill.status && !self.high_contrast {
+            Ink::Muted
+        } else {
+            Ink::Text
+        };
         let text = overlay::Span::new(pill_text(&pill.text), tone);
+        let high_contrast = self.high_contrast;
         draw(&mut self.surface, frame, |ui| {
-            overlay::pill(ui, ink(pill.tone), pill.level.map(meter), &text);
+            overlay::pill(
+                ui,
+                ink(pill.tone, high_contrast),
+                pill.level.map(meter),
+                &text,
+            );
         });
     }
 }
@@ -104,6 +129,7 @@ fn draw(surface: &mut Surface, frame: Frame, ui: impl FnMut(&mut Ui)) {
 fn rows(
     block: &Block,
     top: &mut Option<u64>,
+    high_contrast: bool,
     fits: &dyn Fn(&str) -> bool,
 ) -> Vec<Vec<overlay::Span>> {
     let words = &block.words[rollup::from_top(&block.words, *top)..];
@@ -117,7 +143,7 @@ fn rows(
             .map(|(i, &at)| {
                 let space = if i == 0 { "" } else { " " };
                 let text = format!("{space}{}", words[at].text);
-                overlay::Span::new(text, ink(words[at].tone))
+                overlay::Span::new(text, ink(words[at].tone, high_contrast))
             })
             .collect();
         bidi::in_visual_order(spans, base)
@@ -178,7 +204,7 @@ mod tests {
     fn a_right_to_left_caption_runs_from_the_right_in_both_overlays() {
         let captions = cycle(&["שלום", "עולם"]);
         let block = captions.word_blocks().remove(0);
-        let row = rows(&block, &mut None, &|_| true).remove(0);
+        let row = rows(&block, &mut None, false, &|_| true).remove(0);
         let text: String = row.into_iter().map(|span| span.text).collect();
         assert_eq!(text, "עולם שלום");
         assert_eq!(pill_text("שלום עולם"), "עולם שלום");
@@ -212,5 +238,13 @@ mod tests {
         assert!(meter(0.005) > 0.2);
         assert_eq!(meter(1.0), 1.0);
         assert_eq!(meter(0.0), 0.0);
+    }
+
+    #[test]
+    fn high_contrast_promotes_pending_and_dim_to_text_ink() {
+        assert!(matches!(ink(Tone::Pending, false), Ink::Muted));
+        assert!(matches!(ink(Tone::Dim, false), Ink::Muted));
+        assert!(matches!(ink(Tone::Pending, true), Ink::Text));
+        assert!(matches!(ink(Tone::Dim, true), Ink::Text));
     }
 }

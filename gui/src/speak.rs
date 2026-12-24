@@ -60,7 +60,7 @@ impl Reading {
             std::thread::spawn(move || {
                 for line in BufReader::new(stderr).lines().map_while(Result::ok) {
                     if !line.trim().is_empty() {
-                        *last.lock().unwrap() = line.trim().to_owned();
+                        *crate::lock(&last) = line.trim().to_owned();
                     }
                 }
             });
@@ -88,7 +88,7 @@ impl Reading {
         }
         // The pipe can still hold the last line for a moment after the exit.
         std::thread::sleep(LAST_LINE_GRACE);
-        let line = self.last_line.lock().unwrap().clone();
+        let line = crate::lock(&self.last_line).clone();
         Some(Err(reason(&line, status.code())))
     }
 

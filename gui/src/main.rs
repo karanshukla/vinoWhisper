@@ -8,6 +8,11 @@ mod speak;
 mod window;
 
 use std::process::ExitCode;
+use std::sync::{Mutex, MutexGuard};
+
+pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(|e| e.into_inner())
+}
 
 const USAGE: &str = "\
 vinowhisper-gui: vinoWhisper settings and saved sessions window

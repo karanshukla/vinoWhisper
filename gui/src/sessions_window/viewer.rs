@@ -15,7 +15,7 @@ impl SessionsWindow {
             .add(Button::ghost("All sessions").icon(Icon::ArrowLeft))
             .clicked()
         {
-            self.state.lock().unwrap().viewer = Viewer::default();
+            crate::lock(&self.state).viewer = Viewer::default();
             self.reading = None;
             self.refresh(ui.ctx());
             return;
@@ -190,7 +190,7 @@ impl SessionsWindow {
         }
         if do_copy && let Some(text) = &text {
             ui.ctx().copy_text(text.clone());
-            self.state.lock().unwrap().viewer.copied = true;
+            crate::lock(&self.state).viewer.copied = true;
         }
         if do_read {
             self.read_aloud(&target.path, target.part);
@@ -419,7 +419,7 @@ impl SessionsWindow {
                 });
             if marked && !state.viewer.jumped_to_stamp {
                 shown.response.scroll_to_me(Some(Align::TOP));
-                self.state.lock().unwrap().viewer.jumped_to_stamp = true;
+                crate::lock(&self.state).viewer.jumped_to_stamp = true;
             }
         }
     }

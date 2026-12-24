@@ -1,6 +1,6 @@
 use std::thread;
 
-use ashpd::desktop::settings::{ColorScheme, Settings};
+use ashpd::desktop::settings::{ColorScheme, Contrast, Settings};
 use futures_lite::{StreamExt, future};
 use smithay_client_toolkit::reexports::calloop::channel::Sender;
 use vino_ui::egui::Theme;
@@ -29,17 +29,41 @@ async fn watch(tx: &Sender<Command>) -> ashpd::Result<()> {
     // Its own connection: the portal refuses to register the app id
     // (shortcut.rs) on one that has already made another portal call.
     let portal = Settings::with_connection(ashpd::zbus::Connection::session().await?).await?;
-    let mut changes = portal.receive_color_scheme_changed().await?;
-    // A desktop where nothing set it yet has no value to read, only changes.
-    let mut scheme = match portal.color_scheme().await {
-        Ok(now) => Some(now),
-        Err(_) => changes.next().await,
-    };
-    while let Some(now) = scheme {
-        if tx.send(Command::Theme(theme(now))).is_err() {
-            break;
+    let mut scheme_changes = portal.receive_color_scheme_changed().await?;
+    let mut contrast_changes = portal.receive_contrast_changed().await?;
+    if let Ok(now) = portal.color_scheme().await
+        && tx.send(Command::Theme(theme(now))).is_err()
+    {
+        return Ok(());
+    }
+    if let Ok(now) = portal.contrast().await
+        && tx.send(Command::HighContrast(high_contrast(now))).is_err()
+    {
+        return Ok(());
+    }
+    enum Change {
+        Scheme(Option<ColorScheme>),
+        Contrast(Option<Contrast>),
+    }
+    loop {
+        let change = future::race(
+            async { Change::Scheme(scheme_changes.next().await) },
+            async { Change::Contrast(contrast_changes.next().await) },
+        )
+        .await;
+        match change {
+            Change::Scheme(Some(now)) => {
+                if tx.send(Command::Theme(theme(now))).is_err() {
+                    break;
+                }
+            }
+            Change::Contrast(Some(now)) => {
+                if tx.send(Command::HighContrast(high_contrast(now))).is_err() {
+                    break;
+                }
+            }
+            Change::Scheme(None) | Change::Contrast(None) => break,
         }
-        scheme = changes.next().await;
     }
     Ok(())
 }
@@ -52,6 +76,10 @@ fn theme(scheme: ColorScheme) -> Theme {
     }))
 }
 
+fn high_contrast(contrast: Contrast) -> bool {
+    matches!(contrast, Contrast::High)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -62,5 +90,11 @@ mod tests {
         assert_eq!(theme(ColorScheme::PreferLight), Theme::Light);
         assert_eq!(theme(ColorScheme::NoPreference), Theme::Light);
         assert_eq!(before_the_portal_answers(), Theme::Dark);
+    }
+
+    #[test]
+    fn high_contrast_matches_portal_contrast_setting() {
+        assert!(high_contrast(Contrast::High));
+        assert!(!high_contrast(Contrast::NoPreference));
     }
 }

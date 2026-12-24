@@ -28,13 +28,13 @@ impl SessionsWindow {
         let opener = Arc::clone(&self.opener);
         let ctx = ctx.clone();
         {
-            let mut state = state.lock().unwrap();
+            let mut state = crate::lock(&state);
             state.opening = true;
             state.opened = None;
         }
         std::thread::spawn(move || {
             let result = opener(&request);
-            let mut state = state.lock().unwrap();
+            let mut state = crate::lock(&state);
             state.opening = false;
             state.opened = result.transpose();
             drop(state);
@@ -109,7 +109,7 @@ impl SessionsWindow {
             ),
         };
         if dismissed {
-            self.state.lock().unwrap().opened = None;
+            crate::lock(&self.state).opened = None;
         }
     }
 }
