@@ -86,25 +86,6 @@ impl SettingsWindow {
                         .changed();
             });
         });
-        widgets::group_label(ui, "Tray");
-        widgets::group(ui, |ui| {
-            Row::new("Hide tray icon when idle").show(ui, |ui, named| {
-                changed |= number(
-                    ui,
-                    named,
-                    &mut self.settings.tray_idle_minutes,
-                    0..=1440,
-                    "min",
-                    "Never",
-                );
-            });
-        });
-        changed |= vino_ui::window::desktop_group(
-            ui,
-            &mut self.settings.system_title_bar,
-            &mut self.app_title_bar,
-            &mut self.settings.system_colors,
-        );
         changed
     }
 }

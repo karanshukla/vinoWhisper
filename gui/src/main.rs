@@ -17,7 +17,7 @@ pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 const USAGE: &str = "\
 vinowhisper-gui: vinoWhisper settings and saved sessions window
 
-Usage: vinowhisper-gui [--page shortcuts|captions|speech|dictation|cleanup|sessions|about]
+Usage: vinowhisper-gui [--page shortcuts|captions|speech|dictation|cleanup|sessions|general|about]
        vinowhisper-gui --sessions
        vinowhisper-gui --open <bundle.vwsession>[#transcript[@MM:SS]|#summary]
        vinowhisper-gui --version

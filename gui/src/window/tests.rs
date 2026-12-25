@@ -167,14 +167,39 @@ fn the_captions_page_names_every_control_after_its_label() {
         harness.state_mut().window.settings.source = Source::Both;
         harness.run();
         harness.get_by_role_and_label(Role::RadioGroup, "Echo cancellation");
-        for label in ["Hide after silence", "Hide tray icon when idle"] {
-            harness.get_by_role_and_label(Role::SpinButton, label);
-        }
+        harness.get_by_role_and_label(Role::SpinButton, "Hide after silence");
         harness.get_by_role_and_label(Role::Switch, "Save transcripts");
-        for title in ["Overlay", "Listening", "Tray"] {
+        for title in ["Overlay", "Listening"] {
             harness.get_by_role_and_label(Role::Heading, title);
         }
     }
+}
+
+#[test]
+fn the_window_and_tray_settings_are_on_the_general_page() {
+    for width in [WIDE, NARROW] {
+        let mut harness = harness(Page::General, width);
+        harness.run();
+        for title in ["Tray", "Window"] {
+            harness.get_by_role_and_label(Role::Heading, title);
+        }
+        harness.get_by_role_and_label(Role::SpinButton, "Hide tray icon when idle");
+        harness.get_by_role_and_label(Role::Switch, "System title bar");
+    }
+}
+
+#[test]
+fn page_arguments_name_their_pages_and_the_window_still_opens_on_shortcuts() {
+    for page in Page::ALL {
+        assert!(Page::parse(&page.title().to_lowercase()) == Some(page));
+    }
+    let window = SettingsWindow::with(
+        None,
+        Settings::default(),
+        Speech::default(),
+        Cleanup::default(),
+    );
+    assert!(window.page == Page::Shortcuts);
 }
 
 #[test]
@@ -1035,6 +1060,7 @@ fn a_full_screen_window_puts_a_page_s_groups_in_two_columns() {
         (Page::Dictation, "Behaviour", "Vocabulary"),
         (Page::Cleanup, "Dictation cleanup", "SmolLM3-3B"),
         (Page::Sessions, "Summaries", "Saved sessions"),
+        (Page::General, "Tray", "Window"),
     ] {
         let mut harness = harness(page, 1440.0);
         harness.run();
@@ -1106,7 +1132,7 @@ fn doubled_text_size_folds_the_sidebar_and_keeps_every_control() {
 
 #[test]
 fn the_system_title_bar_switch_starts_off_and_takes_the_app_s_buttons_away() {
-    let mut harness = harness(Page::Captions, WIDE);
+    let mut harness = harness(Page::General, WIDE);
     harness.state_mut().window.app_title_bar = true;
     harness.run();
     let switch = harness.get_by_role_and_label(Role::Switch, "System title bar");
