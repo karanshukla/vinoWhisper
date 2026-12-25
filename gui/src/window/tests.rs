@@ -1111,7 +1111,7 @@ fn the_system_title_bar_switch_starts_off_and_takes_the_app_s_buttons_away() {
     harness.run();
     let switch = harness.get_by_role_and_label(Role::Switch, "System title bar");
     assert_eq!(switch.accesskit_node().toggled(), Some(Toggled::False));
-    switch.click();
+    switch.click_accesskit();
     harness.run();
     assert!(harness.state().window.settings.system_title_bar);
     assert!(harness.state().saved.settings);
