@@ -246,3 +246,20 @@ def test_the_help_text_names_uninstall():
     assert "--uninstall" in done.stdout
     assert "Saved sessions, settings and exported documents stay." in done.stdout
     assert "set -euo pipefail" not in done.stdout
+
+
+@pytest.mark.parametrize("flag", ["--help", "-h"])
+@pytest.mark.parametrize("piped", [False, True], ids=["file", "piped"])
+def test_help_lists_the_options_and_changes_nothing(tmp_path, flag, piped):
+    command = ["bash", "-s", "--"] if piped else ["bash", str(ROOT / "install.sh")]
+    result = subprocess.run(
+        [*command, "--uninstall", flag],
+        input=(ROOT / "install.sh").read_text(encoding="utf-8") if piped else "",
+        env={"HOME": str(tmp_path), "PATH": "/usr/bin:/bin"},
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    for option in ("vN", "--gui", "--no-gui", "--uninstall", "--help"):
+        assert option in result.stdout
+    assert list(tmp_path.iterdir()) == []
