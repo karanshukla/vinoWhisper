@@ -7,7 +7,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from . import config, devices, ovfetch, source
+from . import config, devices, failures, ovfetch, source
 from .integrity import sha256_file
 
 PINS_PATH = Path(__file__).resolve().parent / "cleanup_model.json"
@@ -159,7 +159,9 @@ def _candidates(requested: str) -> list[str]:
     if requested.lower() != "auto":
         wanted = requested.upper()
         return [d.name for d in found if d.name.upper() == wanted or d.kind == wanted]
-    return [d.name for kind in devices.PREFERENCE for d in found if d.kind == kind]
+    failed = failures.load()
+    usable = [d for d in found if d.name not in failed]
+    return [d.name for kind in devices.PREFERENCE for d in usable if d.kind == kind]
 
 
 class CleanupModel:
@@ -226,17 +228,17 @@ class CleanupModel:
             # A bad ovfetch prefix only costs the NPU, and the loop below moves on to the GPU.
             with contextlib.suppress(ovfetch.OvfetchError):
                 ovfetch.preload()
-            failures: list[str] = []
+            errors: list[str] = []
             for device in _candidates(self._requested):
                 try:
                     pipe = self._build(device)
                 except Exception as exc:
-                    failures.append(f"{device}: {exc}".splitlines()[0])
+                    errors.append(f"{device}: {exc}".splitlines()[0])
                     continue
                 self._pipe, self.device, self.error = pipe, device, None
                 self._last_used = self._clock()
                 return
-            self.error = "; ".join(failures) or f"no device matches {self._requested!r}"
+            self.error = "; ".join(errors) or f"no device matches {self._requested!r}"
             raise RuntimeError(f"could not load the cleanup model ({self.error})")
 
     def warm(self) -> None:

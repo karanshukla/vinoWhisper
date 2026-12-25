@@ -467,26 +467,36 @@ def _use_models(args: argparse.Namespace) -> None:
 
 
 def _load_speech_model(model: str) -> bool:
-    try:
-        selection = transcriber.select_device()
-    except devices.DeviceError as exc:
-        _say(str(exc))
-        return False
-    _say(f"loading {model} on {selection.device}")
-    for warning in selection.warnings:
-        _say(f"WARNING: {warning}")
-    try:
-        transcriber.load()
-    except (FileNotFoundError, RuntimeError) as exc:
-        _say(str(exc))
-        if transcriber.failure is not None:
-            _say(
-                f"{transcriber.failure.device} is marked failed in "
-                f"{config.FAILED_DEVICES_FILE}, so `--device auto` skips it from now on; "
-                f"{failures.CLEAR_HINT}."
-            )
-        return False
-    return True
+    auto = transcriber.device_choice.lower() == config.AUTO_DEVICE
+    tried: set[str] = set()
+    while True:
+        transcriber.selection = None
+        transcriber.failure = None
+        try:
+            selection = transcriber.select_device()
+        except devices.DeviceError as exc:
+            _say(str(exc))
+            return False
+        if selection.device.name in tried:
+            return False
+        tried.add(selection.device.name)
+        _say(f"loading {model} on {selection.device}")
+        for warning in selection.warnings:
+            _say(f"WARNING: {warning}")
+        try:
+            transcriber.load()
+        except (FileNotFoundError, RuntimeError) as exc:
+            _say(str(exc))
+            if transcriber.failure is not None:
+                _say(
+                    f"{transcriber.failure.device} is marked failed in "
+                    f"{config.FAILED_DEVICES_FILE}, so `--device auto` skips it from now on; "
+                    f"{failures.CLEAR_HINT}."
+                )
+            if auto and transcriber.failure is not None:
+                continue
+            return False
+        return True
 
 
 def _serve(sock: socket.socket) -> None:

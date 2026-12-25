@@ -294,7 +294,7 @@ def _target(kind: str | None = None) -> tuple[str, Path]:
     # The export the server would load here: INT8 on an NPU, fp16 anywhere else.
     if kind is None:
         try:
-            kind = devices.select(config.DEFAULT_DEVICE, devices.available()).kind
+            kind = devices.select(config.load_device(), devices.available()).kind
         except devices.DeviceError:
             kind = "CPU"
     if kind == "NPU":

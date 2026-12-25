@@ -129,7 +129,7 @@ def _note_results(notes: Iterable[devices.Note], bad: str, prefix: str = "") -> 
 
 def _selected_device(inventory: list[devices.Device]) -> Result:
     try:
-        selection = devices.select(config.DEFAULT_DEVICE, inventory)
+        selection = devices.select(config.load_device(), inventory)
     except devices.DeviceError as exc:
         return Result(FAIL, "selected device", str(exc))
     return Result(
@@ -207,7 +207,7 @@ def _vocabulary() -> list[Result]:
     if not terms:
         return [Result(OK, label, summary)]
     try:
-        kind = devices.select(config.DEFAULT_DEVICE, devices.available()).kind
+        kind = devices.select(config.load_device(), devices.available()).kind
     except devices.DeviceError:
         kind = "NPU"
     language, task, model = config.load_language()
@@ -228,7 +228,7 @@ def _vocabulary() -> list[Result]:
 def _models() -> list[Result]:
     try:
         inventory = devices.available()
-        needed_kind = devices.select(config.DEFAULT_DEVICE, inventory).kind
+        needed_kind = devices.select(config.load_device(), inventory).kind
     except devices.DeviceError:
         needed_kind = "NPU"
 
@@ -254,7 +254,7 @@ def _speech_model() -> list[Result]:
     if model != config.CANARY_MODEL:
         return [Result(OK, label, summary)]
     try:
-        kind = devices.select(config.DEFAULT_DEVICE, devices.available()).kind
+        kind = devices.select(config.load_device(), devices.available()).kind
     except devices.DeviceError:
         kind = "NPU"
     directory = config.model_dir(kind, model=model)

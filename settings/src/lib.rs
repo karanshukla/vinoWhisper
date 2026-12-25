@@ -301,6 +301,86 @@ impl Speech {
     }
 }
 
+/// Hardware device the server compiles models for (`server.json`, config.SERVER_FILE).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum Device {
+    #[default]
+    #[serde(rename = "auto")]
+    Auto,
+    #[serde(rename = "NPU")]
+    Npu,
+    #[serde(rename = "GPU")]
+    Gpu,
+    #[serde(rename = "CPU")]
+    Cpu,
+}
+
+impl Device {
+    pub const ALL: [Device; 4] = [Device::Auto, Device::Npu, Device::Gpu, Device::Cpu];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Device::Auto => "auto",
+            Device::Npu => "NPU",
+            Device::Gpu => "GPU",
+            Device::Cpu => "CPU",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Device> {
+        match raw.trim().to_ascii_uppercase().as_str() {
+            "AUTO" => Some(Device::Auto),
+            "NPU" => Some(Device::Npu),
+            "GPU" => Some(Device::Gpu),
+            "CPU" => Some(Device::Cpu),
+            _ => None,
+        }
+    }
+}
+
+/// server.json, which the server and `vinowhisper-setup` also read and write (config.SERVER_FILE).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Server {
+    pub device: Device,
+}
+
+impl Server {
+    pub fn path() -> PathBuf {
+        config_home().join("vinowhisper/server.json")
+    }
+
+    pub fn load() -> Server {
+        Self::load_from(&Self::path())
+    }
+
+    pub fn load_from(path: &Path) -> Server {
+        let Ok(text) = std::fs::read_to_string(path) else {
+            return Server::default();
+        };
+        let Ok(serde_json::Value::Object(raw)) = serde_json::from_str(&text) else {
+            return Server::default();
+        };
+        let device = raw
+            .get("device")
+            .and_then(serde_json::Value::as_str)
+            .and_then(Device::parse)
+            .unwrap_or_default();
+        Server { device }
+    }
+
+    pub fn save(&self) {
+        let path = Self::path();
+        if let Err(err) = self.save_to(&path) {
+            eprintln!("[vinowhisper] could not save {}: {err}", path.display());
+        }
+    }
+
+    pub fn save_to(&self, path: &Path) -> io::Result<()> {
+        write_json(path, self)
+    }
+}
+
 pub const DEFAULT_CLEANUP_BUDGET_S: f64 = 4.0;
 
 /// When a dictation is sent for cleanup; Smart skips transcripts with nothing to fix.
@@ -1296,5 +1376,50 @@ mod tests {
             xdg_dir_from(Some("".into()), home, ".local/state"),
             PathBuf::from("/home/u/.local/state")
         );
+    }
+
+    #[test]
+    fn server_device_round_trips_and_defaults_to_auto() {
+        let path = scratch("server").with_file_name("server.json");
+        assert_eq!(
+            Server::load_from(&path),
+            Server {
+                device: Device::Auto
+            }
+        );
+
+        for device in Device::ALL {
+            let server = Server { device };
+            server.save_to(&path).unwrap();
+            let raw = std::fs::read_to_string(&path).unwrap();
+            assert!(raw.contains(&format!("\"device\": \"{}\"", device.as_str())));
+            assert_eq!(Server::load_from(&path), server);
+        }
+
+        std::fs::write(&path, r#"{"device": "gpu"}"#).unwrap();
+        assert_eq!(
+            Server::load_from(&path),
+            Server {
+                device: Device::Gpu
+            }
+        );
+
+        std::fs::write(&path, r#"{"device": "bogus"}"#).unwrap();
+        assert_eq!(
+            Server::load_from(&path),
+            Server {
+                device: Device::Auto
+            }
+        );
+
+        std::fs::write(&path, "not json").unwrap();
+        assert_eq!(
+            Server::load_from(&path),
+            Server {
+                device: Device::Auto
+            }
+        );
+
+        let _ = std::fs::remove_dir_all(path.parent().unwrap());
     }
 }
