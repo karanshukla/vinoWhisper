@@ -59,10 +59,10 @@ impl Shape {
 
 const BOX: Shape = Shape {
     x: 4.0,
-    y: 10.0,
+    y: 4.0,
     w: 56.0,
-    h: 44.0,
-    r: 12.0,
+    h: 56.0,
+    r: 14.0,
 };
 
 // The box sits on the landing page's 64-unit grid. Plasma's task manager drew the grid's
@@ -247,12 +247,13 @@ mod tests {
     }
 
     #[test]
-    fn the_app_icon_fills_its_view_box_across() {
+    fn the_app_icon_fills_its_view_box() {
         let (x, y, side) = (VIEW_X, VIEW_Y, VIEW_SIDE);
         let (left, right) = (BOX.x - x, x + side - (BOX.x + BOX.w));
         assert!((0.0..=2.0).contains(&left) && (0.0..=2.0).contains(&right));
         assert_eq!(left, right, "centred across");
-        assert!(BOX.y >= y && BOX.y + BOX.h <= y + side, "nothing cropped");
+        assert_eq!(BOX.w, BOX.h, "square, like the other vino apps' icons");
+        assert_eq!(BOX.y - y, left, "the same margin above");
     }
 
     #[test]
