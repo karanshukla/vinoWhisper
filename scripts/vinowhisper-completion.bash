@@ -136,7 +136,7 @@ _vinowhisper() {
             fi
             if [[ $cmd == vinowhisper-setup ]]; then
                 mapfile -t COMPREPLY < <(compgen -W "
-                    --yes --dry-run --device --model --gui --version --help" -- "$cur")
+                    --yes --dry-run --device --model --gui --no-gui --version --help" -- "$cur")
             else
                 mapfile -t COMPREPLY < <(compgen -W "--device --model --stop --version --help" -- "$cur")
             fi

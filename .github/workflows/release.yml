@@ -146,7 +146,7 @@ jobs:
             echo "curl -fsSL https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/v${VERSION}/scripts/install.sh | bash"
             echo '```'
             echo
-            echo 'The optional desktop app, the overlay and tray (`vinowhisper-tray-x86_64-linux`) and its'
+            echo 'With pip, the desktop app is a separate step: the overlay and tray (`vinowhisper-tray-x86_64-linux`) and its'
             echo 'settings window (`vinowhisper-gui-x86_64-linux`), is installed and checked against the'
             echo 'digests pinned in the wheel by:'
             echo

@@ -20,8 +20,9 @@ vinoWhisper captions whatever your computer is playing, and types what you say i
 
 ```bash
 curl -fsSL https://github.com/karanshukla/vinoWhisper/releases/latest/download/install.sh | bash
-vinowhisper-setup --gui    # optional: the floating box, voice typing and settings window
 ```
+
+You get the floating box, tray icon, voice typing and settings window too. For the terminal commands without them, add `-s -- --no-gui` after `bash`.
 
 The installer checks the release, then runs `vinowhisper-setup`, which shows you every command and asks before running it.
 
@@ -30,6 +31,7 @@ The installer checks the release, then runs `vinowhisper-setup`, which shows you
 | Install with pip instead | `pip install vinowhisper && vinowhisper-setup` |
 | Install the Flatpak | `flatpak install --user vinowhisper-x86_64.flatpak` ([details](https://docs.vinowhisper.com/install/#flatpak)) |
 | Upgrade | `vinowhisper-upgrade`, or **Check for updates** in Settings |
+| Add or drop the window later | `vinowhisper-upgrade --gui` or `vinowhisper-upgrade --no-gui` |
 | Uninstall | `vinowhisper-upgrade --uninstall` (keeps your sessions and settings) |
 
 ## Requirements
