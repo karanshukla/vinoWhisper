@@ -5,7 +5,7 @@
 #
 # or, from a checkout:
 #
-#   ./scripts/install.sh [--dir DIR] [--ref REF] [--yes] [--dry-run] [--gui]
+#   ./scripts/install.sh [--dir DIR] [--ref REF] [--yes] [--dry-run] [--gui|--no-gui]
 #
 # What it does and why: docs/install.md
 set -euo pipefail
@@ -42,6 +42,8 @@ vinoWhisper installer.
   --dry-run     print what would happen, change nothing
   --no-setup    stop after `uv sync`, do not run the setup wizard
   --gui         also build the overlay and the settings window (needs cargo)
+  --no-gui      only the commands: removes the overlay, and setup doesn't offer it
+                With neither, a re-run rebuilds the overlay if it's installed
 EOF
 }
 
@@ -105,11 +107,12 @@ main() {
     SETUP_ARGS=()
     DRY_RUN=0
     RUN_SETUP=1
-    GUI=0
+    GUI=""
 
     while [[ $# -gt 0 ]]; do
         case "$1" in
             --gui)      GUI=1; shift ;;
+            --no-gui)   GUI=0; SETUP_ARGS+=(--no-gui); shift ;;
             --dir)      INSTALL_DIR="${2:?--dir needs a path}"; shift 2 ;;
             --ref)      REF="${2:?--ref needs a branch or tag}"; shift 2 ;;
             --yes|-y)   SETUP_ARGS+=(--yes); shift ;;
@@ -119,6 +122,11 @@ main() {
             *) die "unknown argument: $1 (try --help)" ;;
         esac
     done
+
+    if [[ -z "$GUI" ]]; then
+        GUI=0
+        [[ ! -x "$HOME/.local/bin/vinowhisper-tray" ]] || GUI=1
+    fi
 
     # --- sanity -----------------------------------------------------------
 
@@ -206,6 +214,13 @@ main() {
             warn "--gui needs a Rust toolchain (cargo), which is not installed:"
             warn "  https://rustup.rs, or your distro's rust/cargo package, then re-run with --gui"
         fi
+    fi
+
+    if [[ $GUI -eq 0 && -x "$HOME/.local/bin/vinowhisper-tray" ]]; then
+        say "Removing the desktop overlay and settings window"
+        run "$HOME/.local/bin/vinowhisper-tray" quit || true
+        run "$HOME/.local/bin/vinowhisper-tray" --uninstall || true
+        run rm -f "$HOME/.local/bin/vinowhisper-tray" "$HOME/.local/bin/vinowhisper-gui"
     fi
 
     # --- hardware-specific setup -------------------------------------------

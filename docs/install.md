@@ -12,6 +12,8 @@ The script verifies the release wheel against `SHA256SUMS`, installs it with [uv
 
 Run `vinowhisper-setup --gui` to add the optional overlay and dictation.
 
+Pass `--no-gui` after `bash -s --` for the terminal commands only: setup skips the overlay step. Upgrades keep what you have, `vinowhisper-upgrade --no-gui` removes the overlay and settings window, and `vinowhisper-upgrade --gui` adds them.
+
 ## Upgrading
 
 Use **Check for updates** under Settings → About, or run `vinowhisper-upgrade`. Both update the wheel and GUI binaries while keeping your exported models.

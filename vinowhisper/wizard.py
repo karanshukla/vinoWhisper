@@ -64,8 +64,10 @@ class Wizard:
         language: str | None = None,
         task: str | None = None,
         model: str | None = None,
+        gui: bool = True,
     ):
         self.assume_yes = assume_yes
+        self.gui = gui
         self.dry_run = dry_run
         # Only an explicit choice is written; a plain re-run keeps the saved one.
         self.explicit_device = device is not None
@@ -531,7 +533,7 @@ class Wizard:
         if not self.flatpak:
             self.step("Commands on PATH", self.link_binaries)
             self.step("Bash completion", self.install_completion)
-            if os.environ.get("WAYLAND_DISPLAY"):
+            if self.gui and os.environ.get("WAYLAND_DISPLAY"):
                 self.step("Desktop overlay (optional)", self.install_overlay, optional=True)
             if any(hw.kind == "NPU" and hw.vendor == "Intel" for hw in devices.hardware()):
                 self.step("NPU platform data (optional)", self.install_ovfetch, optional=True)
@@ -835,10 +837,16 @@ def main(argv: list[str] | None = None) -> int:
         choices=config.MODELS,
         help=f"Speech model (default: {config.DEFAULT_MODEL}). Saved to {config.LANGUAGE_FILE}.",
     )
-    parser.add_argument(
+    window = parser.add_mutually_exclusive_group()
+    window.add_argument(
         "--gui",
         action="store_true",
         help="Install only the desktop overlay (vinowhisper-tray) and settings window (vinowhisper-gui).",
+    )
+    window.add_argument(
+        "--no-gui",
+        action="store_true",
+        help="Set up everything except the desktop overlay and settings window.",
     )
     parser.add_argument(
         "--ovfetch",
@@ -869,6 +877,7 @@ def main(argv: list[str] | None = None) -> int:
         language=args.language,
         task=args.task,
         model=args.model,
+        gui=not args.no_gui,
     )
     try:
         if args.gui:

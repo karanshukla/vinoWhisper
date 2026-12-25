@@ -15,6 +15,8 @@ hand-refined — the release workflow reads its notes from here, so edits stick.
 - **The settings and sessions windows can use your desktop's title bar.** Turn on System title bar on the Captions page; it's off by default.
 - **They can use your desktop's colours too.** System colors, beside it, takes KDE's whole color scheme, or the accent color on other desktops. Also off by default, and kept readable whatever the scheme.
 
+- **`install.sh --no-gui` sets up the terminal commands only.** `vinowhisper-setup` takes it too, and `vinowhisper-upgrade --no-gui` or `--gui` removes or adds the overlay and settings window later.
+
 ### ⚡ Performance
 
 - **Captions stop decoding during a pause.** The last 12 seconds used to be decoded again and again until the speech left the window, and Whisper sometimes made up words there. In a test with long pauses, less than half the decodes were left.
