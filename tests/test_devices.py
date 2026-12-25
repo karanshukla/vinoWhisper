@@ -45,10 +45,45 @@ def test_none_and_auto_mean_the_same_thing(inventory):
     assert devices.select(None, devices_list).device == devices.select("auto", devices_list).device
 
 
-def test_an_explicit_device_is_refused_rather_than_downgraded(inventory):
-    """Someone who typed --device NPU wants to know it did not happen."""
+def test_a_picked_device_that_is_absent_falls_back_and_says_so(inventory):
+    selection = devices.select("NPU", inventory("CPU", "GPU"))
+    assert selection.device.name == "GPU"
+    assert selection.requested == "NPU"
+    assert selection.warnings[0] == (
+        "You picked NPU, but it is not available (have: CPU, GPU). Running on GPU instead."
+    )
+
+
+def test_a_picked_device_never_falls_back_to_one_before_it(inventory):
+    assert devices.select("GPU", inventory("NPU", "CPU")).device.name == "CPU"
+    with pytest.raises(devices.DeviceError, match="nothing after it"):
+        devices.select("CPU", inventory("NPU", "GPU"))
+
+
+def test_a_picked_device_that_failed_this_run_gives_way_to_the_next(inventory):
+    tried = marked("NPU")
+    selection = devices.select("NPU", inventory("NPU", "GPU", "CPU"), tried=tried)
+    assert selection.device.name == "GPU"
+    assert "NPU failed to load (compile failed). Running on GPU instead." in selection.warnings[0]
+
+
+def test_a_fallback_skips_a_marked_device_but_the_pick_does_not(inventory):
+    found = inventory("NPU", "GPU", "CPU")
+    failed = marked("GPU")
+    assert devices.select("GPU", found, failed=failed).device.name == "GPU"
+    selection = devices.select("NPU", found, failed=failed, tried=marked("NPU"))
+    assert selection.device.name == "CPU"
+    assert any("Skipping it" in warning for warning in selection.warnings)
+
+
+@pytest.mark.parametrize("name", ["TPU", "NPU1", "GPU.x"])
+def test_a_name_that_is_no_device_is_an_error(inventory, name):
     with pytest.raises(devices.DeviceError, match="not available"):
-        devices.select("NPU", inventory("CPU"))
+        devices.select(name, inventory("NPU", "GPU", "CPU"))
+
+
+def test_an_absent_gpu_index_falls_back_to_the_cpu(inventory):
+    assert devices.select("GPU.3", inventory("NPU", "GPU.0", "CPU")).device.name == "CPU"
 
 
 def test_an_explicit_device_can_be_a_full_name(inventory):
@@ -312,7 +347,6 @@ def test_every_device_marked_is_an_error_naming_the_way_out(inventory):
 
 
 def test_an_explicit_device_is_tried_despite_its_mark(inventory):
-    """Refused rather than downgraded still holds: they asked for this one."""
     selection = devices.select("NPU", inventory("NPU", "CPU"), failed=marked("NPU"))
     assert selection.device.kind == "NPU"
     assert "asked for it explicitly" in selection.warnings[0]

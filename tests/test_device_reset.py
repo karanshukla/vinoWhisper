@@ -68,14 +68,22 @@ def test_a_device_that_does_not_come_back_falls_back_for_this_run(world):
     assert failures.load() == {}
 
 
-def test_a_device_asked_for_by_name_is_not_swapped(world):
+def test_a_picked_device_that_stays_gone_falls_back(world, capsys):
     t = WhisperTranscriber(device="NPU")
     t.load()
     world["down"].add("NPU")
+    assert transcribe(t) == "hello from CPU"
+    assert "You picked NPU" in t.selection.warnings[0]
+    assert "WARNING: You picked NPU" in capsys.readouterr().err
+    assert failures.load() == {}
+
+
+def test_a_reset_with_nothing_to_fall_back_to_raises_the_load_error(world):
+    t = WhisperTranscriber(device="NPU")
+    t.load()
+    world["down"].update({"NPU", "CPU"})
     with pytest.raises(RuntimeError, match="DEVICE_LOST"):
         transcribe(t)
-    assert t.device == "NPU"
-    assert failures.load() == {}
 
 
 @pytest.fixture

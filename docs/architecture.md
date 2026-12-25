@@ -12,7 +12,7 @@ Nothing runs in the background until a client needs inference:
 
 `vinowhisper-caption` runs a `/health` check before entering the caption loop so a cold model load reports that it is waiting for the server instead of appearing hung.
 
-- **Device config:** Stored in `~/.config/vinowhisper/server.json` (written by `vinowhisper-setup --device` and the Device setting on the Speech page; overridden by `--device` on `vinowhisper-server`).
+- **Device config:** Stored in `~/.config/vinowhisper/server.json` (written by `vinowhisper-setup --device` and the Device setting on the Speech page; overridden by `--device` on `vinowhisper-server`). A picked device that can't be used falls back to the ones after it ([hardware.md](hardware.md#device-selection)).
 - **Logs:** Written to `~/.local/state/vinowhisper/server.log` and rotated to `server.log.old` on startup.
 
 To unload the model immediately without waiting for the idle timeout:

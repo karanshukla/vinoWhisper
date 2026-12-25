@@ -432,3 +432,29 @@ def test_a_cancelled_generate_never_calls_the_pipeline(genai):
     with pytest.raises(llm.Preempted):
         model.generate("S", "U", 8, cancel=lambda: True)
     assert model.stalled_for() is None
+
+
+def test_a_picked_cleanup_device_that_fails_to_load_falls_back_and_says_so(
+    genai, monkeypatch, tmp_path, capsys
+):
+    pin = _pin()
+    llm.fetch(pin=pin, directory=tmp_path, session=_Session(FILES))
+    monkeypatch.setattr(llm, "pinned", lambda: pin)
+    monkeypatch.setattr(llm.ovfetch, "preload", lambda: [])
+    monkeypatch.setattr(config, "FAILED_DEVICES_FILE", tmp_path / "failed.json")
+    found = [llm.devices.Device("NPU", "NPU"), llm.devices.Device("CPU", "CPU")]
+    monkeypatch.setattr(llm.devices, "available", lambda: found)
+
+    def build(self, device):
+        if device == "NPU":
+            raise RuntimeError("compile failed")
+        return _Pipe()
+
+    monkeypatch.setattr(llm.CleanupModel, "_build", build)
+    model = llm.CleanupModel(device="NPU", directory=tmp_path)
+    model.load()
+
+    assert model.describe()["warning"] == (
+        "You picked NPU, but NPU: compile failed. Running the cleanup model on CPU instead."
+    )
+    assert "You picked NPU" in capsys.readouterr().err

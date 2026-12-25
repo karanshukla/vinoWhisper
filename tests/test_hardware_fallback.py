@@ -30,8 +30,10 @@ def test_llm_candidates_skips_failed_devices_in_auto_mode(monkeypatch, tmp_path)
 
     failures.record("NPU", "compile error")
     assert llm._candidates("auto") == ["GPU.0", "CPU"]
-    # Explicit device is still tried even if recorded failed.
-    assert llm._candidates("NPU") == ["NPU"]
+    # A picked device is still tried even if recorded failed.
+    assert llm._candidates("NPU") == ["NPU", "GPU.0", "CPU"]
+    assert llm._candidates("GPU") == ["GPU.0", "CPU"]
+    assert llm._candidates("TPU") == []
 
 
 def test_doctor_respects_saved_device(monkeypatch, tmp_path):
@@ -140,3 +142,65 @@ def test_reload_after_reset_loops_through_all_remaining_fallbacks(monkeypatch, t
 
     assert tried == ["NPU", "GPU.0", "CPU"]
     assert fake.device == "CPU"
+
+
+INVENTORY = [
+    devices.Device("NPU", "NPU"),
+    devices.Device("GPU.0", "GPU"),
+    devices.Device("CPU", "CPU"),
+]
+
+
+def _picked_npu(monkeypatch, tmp_path, *, missing_export: str | None = None):
+    pytest.importorskip("flask")
+    pytest.importorskip("numpy")
+    from vinowhisper import server
+    from vinowhisper.transcriber import WhisperTranscriber
+
+    monkeypatch.setattr(devices, "available", lambda: INVENTORY)
+    monkeypatch.setattr(config, "FAILED_DEVICES_FILE", tmp_path / "failed.json")
+    exports = {"NPU": tmp_path / "npu", "stateful": tmp_path / "stateful"}
+    for variant, directory in exports.items():
+        if variant != missing_export:
+            directory.mkdir()
+    (tmp_path / "npu" / "openvino_decoder_with_past_model.xml").touch()
+    monkeypatch.setattr(
+        config,
+        "model_dir",
+        lambda kind, multilingual=False: exports["NPU" if kind == "NPU" else "stateful"],
+    )
+    built: list[tuple[str, str]] = []
+
+    class Fake(WhisperTranscriber):
+        def _build(self, selection, model_dir):
+            if selection.kind == "NPU":
+                raise RuntimeError("compile failed")
+            built.append((selection.device.name, model_dir.name))
+            self._pipeline = object()
+
+        def _warm_step(self):
+            pass
+
+    monkeypatch.setattr(server, "transcriber", Fake(device="NPU"))
+    return server, built
+
+
+def test_a_picked_device_that_fails_to_load_falls_back_to_the_right_export(
+    monkeypatch, tmp_path, capsys
+):
+    server, built = _picked_npu(monkeypatch, tmp_path)
+
+    assert server._load_speech_model(config.WHISPER_MODEL) is True
+    assert built == [("GPU.0", "stateful")]
+    err = capsys.readouterr().err
+    assert "You picked NPU, but NPU failed to load (compile failed). Running on GPU.0" in err
+
+
+def test_a_fallback_without_its_export_says_what_to_run(monkeypatch, tmp_path, capsys):
+    server, built = _picked_npu(monkeypatch, tmp_path, missing_export="stateful")
+
+    assert server._load_speech_model(config.WHISPER_MODEL) is False
+    assert built == []
+    err = capsys.readouterr().err
+    assert "You picked NPU" in err
+    assert f"run: {config.export_command('stateful', False)}" in err

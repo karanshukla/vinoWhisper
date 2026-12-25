@@ -2,6 +2,7 @@ import contextlib
 import json
 import re
 import shutil
+import sys
 import threading
 import time
 from collections.abc import Callable
@@ -156,12 +157,15 @@ def delete(directory: Path | None = None, cache: Path | None = None) -> None:
 
 def _candidates(requested: str) -> list[str]:
     found = devices.available()
-    if requested.lower() != "auto":
-        wanted = requested.upper()
-        return [d.name for d in found if d.name.upper() == wanted or d.kind == wanted]
-    failed = failures.load()
-    usable = [d for d in found if d.name not in failed]
-    return [d.name for kind in devices.PREFERENCE for d in usable if d.kind == kind]
+    return [device.name for device in devices.candidates(requested, found, failures.load())]
+
+
+def _fallback_warning(requested: str, device: str, errors: list[str]) -> str | None:
+    picked = devices.Device(device, devices.kind_of(device))
+    if requested.lower() == config.AUTO_DEVICE or devices.matches(picked, requested):
+        return None
+    reason = "; ".join(errors) or "it is not available"
+    return f"You picked {requested}, but {reason}. Running the cleanup model on {device} instead."
 
 
 class CleanupModel:
@@ -179,6 +183,7 @@ class CleanupModel:
         self._pipe: object | None = None
         self.device: str | None = None
         self.error: str | None = None
+        self.warning: str | None = None
         self._lock = threading.Lock()
         self._loading = threading.Lock()
         self._last_used = clock()
@@ -202,6 +207,7 @@ class CleanupModel:
             "loading": self._loading.locked(),
             "device": self.device,
             "error": self.error,
+            "warning": self.warning,
         }
 
     def _build(self, device: str) -> object:
@@ -236,6 +242,9 @@ class CleanupModel:
                     errors.append(f"{device}: {exc}".splitlines()[0])
                     continue
                 self._pipe, self.device, self.error = pipe, device, None
+                self.warning = _fallback_warning(self._requested, device, errors)
+                if self.warning:
+                    print(f"[vinowhisper] WARNING: {self.warning}", file=sys.stderr, flush=True)
                 self._last_used = self._clock()
                 return
             self.error = "; ".join(errors) or f"no device matches {self._requested!r}"

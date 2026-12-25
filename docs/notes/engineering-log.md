@@ -1239,3 +1239,13 @@ Ordered by what would most change the design.
     AI Software runs Whisper small or small.en on Linux. Until then an opt-in
     backend pointing at FastFlowLM's OpenAI-compatible endpoint is the most it
     is worth, and only if someone with XDNA2 hardware asks.
+
+---
+
+## 2026-12-25: a picked device falls back too
+
+Reverses "an explicit `--device` is refused rather than downgraded" above, to
+match the other vino apps. A picked device is tried first, then only the ones
+after it (NPU, GPU, CPU), and the warning names the pick, the device in use and
+the reason. Invalid names are still an error, and a missing export still stops
+with the export command. Unit tests only; nothing was run on an NPU or GPU.

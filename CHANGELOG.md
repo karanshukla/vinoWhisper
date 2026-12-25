@@ -12,6 +12,7 @@ hand-refined — the release workflow reads its notes from here, so edits stick.
 
 ### 🚀 Features
 
+- **A picked device falls back instead of failing.** With NPU, GPU or CPU picked, a device that's missing or won't load hands over to the ones after it (NPU, then GPU, then CPU), and the warning names what you picked, what is running and why. This used to stop with an error.
 - **The settings and sessions windows can use your desktop's title bar.** Turn on System title bar on the Captions page; it's off by default.
 - **They can use your desktop's colours too.** System colors, beside it, takes KDE's whole color scheme, or the accent color on other desktops. Also off by default, and kept readable whatever the scheme.
 

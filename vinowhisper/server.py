@@ -410,7 +410,10 @@ def _parser() -> argparse.ArgumentParser:
         "--device",
         default=None,
         metavar="NPU|GPU|CPU|auto",
-        help=f"OpenVINO device to use, overriding {config.SERVER_FILE} (default: auto).",
+        help=(
+            f"OpenVINO device to use, overriding {config.SERVER_FILE} (default: auto). If it "
+            "can't be used, the ones after it are tried: NPU, GPU, CPU."
+        ),
     )
     parser.add_argument(
         "--language",
@@ -467,35 +470,34 @@ def _use_models(args: argparse.Namespace) -> None:
 
 
 def _load_speech_model(model: str) -> bool:
-    auto = transcriber.device_choice.lower() == config.AUTO_DEVICE
-    tried: set[str] = set()
+    tried: dict[str, failures.Failure] = {}
     while True:
         transcriber.selection = None
         transcriber.failure = None
         try:
-            selection = transcriber.select_device()
+            selection = transcriber.select_device(tried)
         except devices.DeviceError as exc:
             _say(str(exc))
             return False
         if selection.device.name in tried:
             return False
-        tried.add(selection.device.name)
         _say(f"loading {model} on {selection.device}")
         for warning in selection.warnings:
             _say(f"WARNING: {warning}")
         try:
             transcriber.load()
-        except (FileNotFoundError, RuntimeError) as exc:
+        except Exception as exc:
             _say(str(exc))
-            if transcriber.failure is not None:
-                _say(
-                    f"{transcriber.failure.device} is marked failed in "
-                    f"{config.FAILED_DEVICES_FILE}, so `--device auto` skips it from now on; "
-                    f"{failures.CLEAR_HINT}."
-                )
-            if auto and transcriber.failure is not None:
-                continue
-            return False
+            if transcriber.failure is None:
+                # No device failed: the export is missing or wrong, and the message says what to run.
+                return False
+            _say(
+                f"{transcriber.failure.device} is marked failed in "
+                f"{config.FAILED_DEVICES_FILE}, so `--device auto` skips it from now on; "
+                f"{failures.CLEAR_HINT}."
+            )
+            tried[selection.device.name] = transcriber.failure
+            continue
         return True
 
 
