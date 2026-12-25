@@ -4,6 +4,8 @@
 
 ## Install
 
+The [release installer](install.md) includes it. After a pip install, or to add it later:
+
 ```bash
 vinowhisper-setup --gui
 ```

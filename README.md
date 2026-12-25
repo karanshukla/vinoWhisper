@@ -20,10 +20,9 @@ vinoWhisper captions whatever your computer is playing, and types what you say i
 
 ```bash
 curl -fsSL https://github.com/karanshukla/vinoWhisper/releases/latest/download/install.sh | bash
-vinowhisper-setup --gui    # optional: the floating box, voice typing and settings window
 ```
 
-For the terminal commands only, add `-s -- --no-gui` after `bash`, and setup won't offer the rest.
+You get the floating box, tray icon, voice typing and settings window too. For the terminal commands without them, add `-s -- --no-gui` after `bash`.
 
 The installer checks the release, then runs `vinowhisper-setup`, which shows you every command and asks before running it.
 

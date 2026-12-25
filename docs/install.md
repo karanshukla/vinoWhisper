@@ -10,9 +10,7 @@ curl -fsSL https://github.com/karanshukla/vinoWhisper/releases/latest/download/i
 
 The script verifies the release wheel against `SHA256SUMS`, installs it with [uv](https://docs.astral.sh/uv/), and runs `vinowhisper-setup`. Setup handles audio tools, Intel NPU/GPU drivers, and the model export matching your device, prompting before each command.
 
-Run `vinowhisper-setup --gui` to add the optional overlay and dictation.
-
-Pass `--no-gui` after `bash -s --` for the terminal commands only: setup skips the overlay step. Upgrades keep what you have, `vinowhisper-upgrade --no-gui` removes the overlay and settings window, and `vinowhisper-upgrade --gui` adds them.
+The overlay, tray icon and settings window come with it, except on GNOME, which can't show the overlay. Pass `--no-gui` after `bash -s --` for the terminal commands only. Upgrades keep what you have, `vinowhisper-upgrade --no-gui` removes the overlay and settings window, and `vinowhisper-upgrade --gui` adds them.
 
 ## Upgrading
 
@@ -24,7 +22,7 @@ Use **Check for updates** under Settings → About, or run `vinowhisper-upgrade`
 curl -fsSL https://raw.githubusercontent.com/karanshukla/vinoWhisper/main/scripts/install.sh | bash
 ```
 
-This checks out the latest `vX.Y.Z` release tag (`--ref main` for unreleased code), runs `uv sync --locked`, symlinks CLIs and bash completions into `~/.local/`, and runs `vinowhisper-setup` (`--yes` accepts all prompts; `--dry-run` prints without running).
+This checks out the latest `vX.Y.Z` release tag (`--ref main` for unreleased code), runs `uv sync --locked`, symlinks CLIs and bash completions into `~/.local/`, and runs `vinowhisper-setup` (`--yes` accepts all prompts; `--dry-run` prints without running). It builds the overlay and settings window with Cargo, or skips them if Cargo is missing or you pass `--no-gui`.
 
 To clone and run manually:
 
@@ -157,7 +155,7 @@ The exported files are not hashed: their bytes change with every toolchain relea
 
 ## Optional tools
 
-- **Desktop overlay:** `vinowhisper-setup --gui` installs SHA-256 verified `vinowhisper-tray` and `vinowhisper-gui` binaries from GitHub Releases (or builds with Cargo from a checkout). See [tray.md](tray.md).
+- **Desktop overlay:** comes with the release installer. After a pip install, `vinowhisper-setup --gui` installs SHA-256 verified `vinowhisper-tray` and `vinowhisper-gui` binaries from GitHub Releases (or builds with Cargo from a checkout). See [tray.md](tray.md).
 - **NPU platform data:** `vinowhisper-setup --ovfetch` installs [ovfetch](https://github.com/karanshukla/ovfetch) for platform checks in `vinowhisper-doctor` and `ovfetch npu install` ([hardware.md](hardware.md#platform-data-from-ovfetch)).
 
 ## Uninstalling

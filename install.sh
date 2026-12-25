@@ -3,12 +3,14 @@
 #
 #   curl -fsSL https://github.com/karanshukla/vinoWhisper/releases/latest/download/install.sh | bash
 #
-# Options go after `bash -s --`, e.g. `| bash -s -- --gui`:
+# Options go after `bash -s --`, e.g. `| bash -s -- --no-gui`:
 #
 #   vN          that release instead of the newest
-#   --gui       also the overlay, tray and settings window
-#   --no-gui    only the commands: setup doesn't offer the overlay, and an
-#               upgrade removes it. With neither, an upgrade keeps what's there
+#   --no-gui    only the commands: no overlay, tray or settings window, removing
+#               them if they're there
+#   --gui       add them to an install that left them out
+#               With neither, a new install gets them and an upgrade keeps
+#               what's there
 #   anything else is passed to vinowhisper-setup on a first install:
 #               --yes, --device NPU|GPU|CPU, --language ..., --dry-run
 #
@@ -19,7 +21,7 @@
 #
 # A first install then runs vinowhisper-setup, which checks the capture tools
 # and NPU driver, exports the model once (that pulls CPU torch, the one
-# time) and, with --gui, fetches the tray and window
+# time) and, unless --no-gui, fetches the tray and window
 # binaries the wheel pins. An upgrade reinstalls the wheel, refreshes the tray
 # and window if they're installed, and stops the server so the next use starts
 # the new one: the model stays.
@@ -179,7 +181,7 @@ main() {
             --gui) gui=1 ;;
             --no-gui) gui=0 ;;
             v[0-9]*) tag="$arg" ;;
-            -h|--help) sed -n '2,34p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//'; exit 0 ;;
+            -h|--help) sed -n '2,36p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//'; exit 0 ;;
             *) setup_args+=("$arg") ;;
         esac
     done
@@ -202,6 +204,13 @@ main() {
     if [ "$(uname -m)" = x86_64 ] && [ ! -e /lib64/ld-linux-x86-64.so.2 ] \
         && grep -qsx 'ID="\{0,1\}nixos"\{0,1\}' /etc/os-release; then
         die "no /lib64/ld-linux-x86-64.so.2: uv's Python can't run on NixOS without nix-ld. Set programs.nix-ld.enable = true; rebuild, then run this again"
+    fi
+
+    local windows=0
+    if [ -x "$BIN/vinowhisper-tray" ] || [ -x "$BIN/vinowhisper-gui" ]; then windows=1; fi
+    if [ -z "$gui" ]; then
+        gui=1
+        if [ -x "$BIN/vinowhisper-setup" ]; then gui="$windows"; fi
     fi
 
     # An install this script made before: upgrade it rather than set up again.
@@ -247,12 +256,12 @@ main() {
     if [ "$upgrade" = 1 ]; then
         # The tray and window binaries are pinned in the wheel: fetch the new
         # release's if they're installed.
-        if [ "$gui" = 0 ]; then
+        if [ "$gui" = 1 ]; then
+            say "Installing the tray and settings window"
+            "$BIN/vinowhisper-setup" --gui --yes </dev/null
+        elif [ "$windows" = 1 ]; then
             say "Removing the tray and settings window"
             remove_gui
-        elif [ "$gui" = 1 ] || [ -x "$BIN/vinowhisper-tray" ] || [ -x "$BIN/vinowhisper-gui" ]; then
-            say "Updating the tray and settings window"
-            "$BIN/vinowhisper-setup" --gui --yes </dev/null
         fi
         # A running server keeps the old code; the next use starts the new one. This
         # also removes the systemd units earlier versions ran it from.
@@ -269,11 +278,20 @@ main() {
         return
     fi
 
-    [ "$gui" != 1 ] || setup_args+=(--gui)
-    if [ "$gui" = 0 ]; then
+    # vinowhisper-setup --gui is the overlay and nothing else, so the rest of
+    # setup is a second run, which --no-gui keeps from asking about it again.
+    if [ "$gui" = 1 ]; then
+        say "Installing the tray and settings window"
+        local gui_args=(--gui --yes)
+        for arg in "${setup_args[@]}"; do
+            case "$arg" in --dry-run|-n) gui_args+=(--dry-run) ;; esac
+        done
+        "$BIN/vinowhisper-setup" "${gui_args[@]}" </dev/null ||
+            printf '✗ No tray or window. Try again with: vinowhisper-setup --gui\n' >&2
+    elif [ "$windows" = 1 ]; then
         remove_gui
-        setup_args+=(--no-gui)
     fi
+    setup_args+=(--no-gui)
 
     say "Handing over to vinowhisper-setup"
     # At a terminal it asks before each step, so it reads the terminal: piped

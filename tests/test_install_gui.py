@@ -86,6 +86,15 @@ def install(tmp_path):
 BOTH = ["vinowhisper-gui", "vinowhisper-tray"]
 
 
+def test_a_new_install_gets_the_overlay_and_then_the_rest_of_setup(install):
+    assert install("--yes") == ["--gui --yes", "--yes --no-gui"]
+    assert install.windows == BOTH
+
+
+def test_a_new_dry_run_changes_nothing_for_the_overlay_either(install):
+    assert install("--dry-run") == ["--gui --yes --dry-run", "--dry-run --no-gui"]
+
+
 def test_a_new_no_gui_install_tells_setup_to_skip_the_overlay(install):
     assert install("--no-gui", "--yes") == ["--yes --no-gui"]
     assert install.windows == []

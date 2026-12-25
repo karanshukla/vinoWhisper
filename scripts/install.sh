@@ -41,9 +41,11 @@ vinoWhisper installer.
   --yes         pass --yes to vinowhisper-setup: no prompts, sudo included
   --dry-run     print what would happen, change nothing
   --no-setup    stop after `uv sync`, do not run the setup wizard
-  --gui         also build the overlay and the settings window (needs cargo)
-  --no-gui      only the commands: removes the overlay, and setup doesn't offer it
-                With neither, a re-run rebuilds the overlay if it's installed
+  --no-gui      only the commands: no overlay, tray or settings window, removing
+                them if they're there
+  --gui         build them (needs cargo) for an install that left them out
+                With neither, a new install builds them and a re-run keeps
+                what's there
 EOF
 }
 
@@ -112,7 +114,7 @@ main() {
     while [[ $# -gt 0 ]]; do
         case "$1" in
             --gui)      GUI=1; shift ;;
-            --no-gui)   GUI=0; SETUP_ARGS+=(--no-gui); shift ;;
+            --no-gui)   GUI=0; shift ;;
             --dir)      INSTALL_DIR="${2:?--dir needs a path}"; shift 2 ;;
             --ref)      REF="${2:?--ref needs a branch or tag}"; shift 2 ;;
             --yes|-y)   SETUP_ARGS+=(--yes); shift ;;
@@ -124,9 +126,12 @@ main() {
     done
 
     if [[ -z "$GUI" ]]; then
-        GUI=0
-        [[ ! -x "$HOME/.local/bin/vinowhisper-tray" ]] || GUI=1
+        GUI=1
+        if [[ -x "$HOME/.local/bin/vinowhisper-setup" && ! -x "$HOME/.local/bin/vinowhisper-tray" ]]; then
+            GUI=0
+        fi
     fi
+    [[ $GUI -eq 1 ]] || SETUP_ARGS+=(--no-gui)
 
     # --- sanity -----------------------------------------------------------
 
@@ -211,7 +216,7 @@ main() {
             run "$HOME/.local/bin/vinowhisper-tray" restart \
                 || warn "quit vinowhisper-tray from its menu and start it again to use this version"
         else
-            warn "--gui needs a Rust toolchain (cargo), which is not installed:"
+            warn "the overlay and settings window need a Rust toolchain (cargo), which is not installed:"
             warn "  https://rustup.rs, or your distro's rust/cargo package, then re-run with --gui"
         fi
     fi

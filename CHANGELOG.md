@@ -15,7 +15,8 @@ hand-refined — the release workflow reads its notes from here, so edits stick.
 - **The settings and sessions windows can use your desktop's title bar.** Turn on System title bar on the Captions page; it's off by default.
 - **They can use your desktop's colours too.** System colors, beside it, takes KDE's whole color scheme, or the accent color on other desktops. Also off by default, and kept readable whatever the scheme.
 
-- **`install.sh --no-gui` sets up the terminal commands only.** `vinowhisper-setup` takes it too, and `vinowhisper-upgrade --no-gui` or `--gui` removes or adds the overlay and settings window later.
+- **`install.sh` installs the overlay, tray and settings window by default.** `--no-gui` leaves them out, and `vinowhisper-upgrade --no-gui` or `--gui` removes or adds them later. An upgrade keeps what you have.
+- **`install.sh --gui` runs the whole setup on a new install.** It used to install the overlay and stop, with no speech model.
 
 ### ⚡ Performance
 
