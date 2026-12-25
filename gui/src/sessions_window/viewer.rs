@@ -453,7 +453,30 @@ fn speaker_color(ui: &egui::Ui, speaker: sessions::Speaker) -> Color32 {
     } else {
         SPEAKERS_ON_LIGHT
     };
-    colors[speaker.index() % colors.len()]
+    let color = colors[speaker.index() % colors.len()];
+    readable_on_the_page(color, theme::palette(ui.ctx()))
+}
+
+/// `color`, moved toward the text's only as far as 4.5:1 needs on the page
+/// and on a paragraph opened at its stamp: the desktop's own page may be
+/// lighter or darker than ours (pinned by
+/// `sessions_window::tests::every_speaker_colour_can_be_read_on_the_page`).
+pub(super) fn readable_on_the_page(color: Color32, p: &theme::Palette) -> Color32 {
+    let grounds = [p.bg, p.bg.blend(p.tint)];
+    (0..=20u8)
+        .map(|step| color.lerp_to_gamma(p.text, f32::from(step) / 20.0))
+        .find(|c| grounds.iter().all(|ground| contrast(*c, *ground) >= 4.5))
+        .unwrap_or(p.text)
+}
+
+/// WCAG 2.x contrast.
+pub(super) fn contrast(a: Color32, b: Color32) -> f32 {
+    let light = |color: Color32| {
+        let [r, g, b, _] = egui::Rgba::from(color).to_array();
+        0.2126 * r + 0.7152 * g + 0.0722 * b
+    };
+    let (a, b) = (light(a), light(b));
+    (a.max(b) + 0.05) / (a.min(b) + 0.05)
 }
 
 // A line with a stamp in it is laid out as a row of widgets, which is taller.

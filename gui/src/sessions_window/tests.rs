@@ -236,22 +236,44 @@ fn a_speaker_is_named_once_a_turn_and_apart_from_the_words() {
     harness.get_by_label("Why do people love him?");
 }
 
+/// Nordic and Breeze Light, whose pages are far from ours.
+fn desktop_palettes() -> [theme::Palette; 2] {
+    let c = Color32::from_rgb;
+    let nordic = theme::Scheme {
+        window: c(59, 66, 82),
+        view: c(67, 76, 94),
+        button: c(60, 68, 84),
+        text: c(216, 222, 233),
+        muted: c(102, 106, 115),
+        accent: c(143, 188, 187),
+    };
+    let breeze_light = theme::Scheme {
+        window: c(239, 240, 241),
+        view: c(255, 255, 255),
+        button: c(252, 252, 252),
+        text: c(35, 38, 41),
+        muted: c(112, 125, 138),
+        accent: c(61, 174, 233),
+    };
+    [nordic, breeze_light].map(|scheme| theme::Palette::from_scheme(&scheme).unwrap())
+}
+
 #[test]
 fn every_speaker_colour_can_be_read_on_the_page() {
-    fn light(color: Color32) -> f64 {
-        let [r, g, b, _] = egui::Rgba::from(color).to_array().map(f64::from);
-        0.2126 * r + 0.7152 * g + 0.0722 * b
-    }
-    for (page, colors) in [
-        (theme::DARK, viewer::SPEAKERS_ON_DARK),
-        (theme::LIGHT, viewer::SPEAKERS_ON_LIGHT),
+    let [nordic, breeze_light] = desktop_palettes();
+    for (page, colors, ours) in [
+        (theme::DARK, viewer::SPEAKERS_ON_DARK, true),
+        (theme::LIGHT, viewer::SPEAKERS_ON_LIGHT, true),
+        (nordic, viewer::SPEAKERS_ON_DARK, false),
+        (breeze_light, viewer::SPEAKERS_ON_LIGHT, false),
     ] {
-        // A paragraph opened at its stamp sits on `tint`.
-        for ground in [page.bg, page.bg.blend(page.tint)] {
-            for color in colors {
-                let (a, b) = (light(color), light(ground));
-                let ratio = (a.max(b) + 0.05) / (a.min(b) + 0.05);
-                assert!(ratio >= 4.5, "{color:?} on {ground:?}: {ratio:.2}");
+        for color in colors {
+            let shown = viewer::readable_on_the_page(color, &page);
+            assert!(!ours || shown == color, "{color:?} is changed on ours");
+            // A paragraph opened at its stamp sits on `tint`.
+            for ground in [page.bg, page.bg.blend(page.tint)] {
+                let ratio = viewer::contrast(shown, ground);
+                assert!(ratio >= 4.5, "{shown:?} on {ground:?}: {ratio:.2}");
             }
         }
     }
