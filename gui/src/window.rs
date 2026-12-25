@@ -511,7 +511,7 @@ const TITLE: &str = "vinoWhisper settings";
 
 pub fn run(app_id: &str, page: Option<&str>) -> ExitCode {
     let page = page.and_then(Page::parse);
-    let app_title_bar = vino_ui::window::app_title_bar();
+    let app_title_bar = vino_ui::window::app_title_bar_unless(Settings::load().system_title_bar);
     let options = vino_ui::eframe::NativeOptions {
         viewport: vino_ui::window::viewport(
             egui::ViewportBuilder::default()

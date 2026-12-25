@@ -621,6 +621,8 @@ pub struct Settings {
     pub smart_spacing: bool,
     /// Minutes the remote-desktop session stays open after a dictation; 0 keeps it open.
     pub typing_idle_minutes: u64,
+    /// The windows use the desktop's title bar instead of drawing their own.
+    pub system_title_bar: bool,
 }
 
 impl Default for Settings {
@@ -639,6 +641,7 @@ impl Default for Settings {
             pause_media: false,
             smart_spacing: false,
             typing_idle_minutes: DEFAULT_TYPING_IDLE_MINUTES,
+            system_title_bar: false,
         }
     }
 }
@@ -789,6 +792,7 @@ mod tests {
             pause_media: true,
             smart_spacing: true,
             typing_idle_minutes: 0,
+            system_title_bar: true,
         };
         settings.save_to(&path).unwrap();
         assert_eq!(Settings::load_from(&path), settings);

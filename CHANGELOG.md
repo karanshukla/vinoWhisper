@@ -10,6 +10,10 @@ hand-refined — the release workflow reads its notes from here, so edits stick.
 
 ## [Unreleased]
 
+### 🚀 Features
+
+- **The settings and sessions windows can use your desktop's title bar.** Turn on System title bar on the Captions page; it's off by default.
+
 ### ⚡ Performance
 
 - **Captions stop decoding during a pause.** The last 12 seconds used to be decoded again and again until the speech left the window, and Whisper sometimes made up words there. In a test with long pauses, less than half the decodes were left.

@@ -99,6 +99,11 @@ impl SettingsWindow {
                 );
             });
         });
+        changed |= vino_ui::window::title_bar_group(
+            ui,
+            &mut self.settings.system_title_bar,
+            &mut self.app_title_bar,
+        );
         changed
     }
 }
