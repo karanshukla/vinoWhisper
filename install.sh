@@ -3,16 +3,7 @@
 #
 #   curl -fsSL https://github.com/karanshukla/vinoWhisper/releases/latest/download/install.sh | bash
 #
-# Options go after `bash -s --`, e.g. `| bash -s -- --no-gui`:
-#
-#   vN          that release instead of the newest
-#   --no-gui    only the commands: no overlay, tray or settings window, removing
-#               them if they're there
-#   --gui       add them to an install that left them out
-#               With neither, a new install gets them and an upgrade keeps
-#               what's there
-#   anything else is passed to vinowhisper-setup on a first install:
-#               --yes, --device NPU|GPU|CPU, --language ..., --dry-run
+# Options go after `bash -s --`, e.g. `| bash -s -- --no-gui`; --help lists them.
 #
 # It downloads the release's SHA256SUMS, then the wheel and this script, and
 # refuses anything not listed there or not matching. The wheel goes in with
@@ -28,11 +19,6 @@
 #
 # It keeps a checked copy of itself as vinowhisper-upgrade, which the settings
 # window's Update button runs with VINO_UPDATE_TAG set.
-#
-#   --uninstall removes it: the server, the tray's menu and login
-#               entries, the commands in ~/.local/bin, the models and their
-#               caches. Saved sessions, settings and exported documents stay.
-#               Downloads nothing. `vinowhisper-upgrade --uninstall`.
 #
 # From a checkout, scripts/install.sh builds from source instead.
 
@@ -172,6 +158,31 @@ uninstall() {
     say "Removed vinoWhisper. Kept your saved sessions in $data/vinowhisper/transcripts and your settings in ${XDG_CONFIG_HOME:-$HOME/.config}/vinowhisper."
 }
 
+# Not read from the header above: piped into bash, $0 is the shell.
+usage() {
+    cat <<'EOF'
+Usage: vinowhisper-upgrade [OPTIONS]
+       curl -fsSL https://github.com/karanshukla/vinoWhisper/releases/latest/download/install.sh | bash -s -- [OPTIONS]
+
+Installs or upgrades vinoWhisper from a GitHub release, for this user.
+
+  vN           that release instead of the newest
+  --no-gui     only the commands: no overlay, tray or settings window,
+               removing them if they're there
+  --gui        add them to an install that left them out
+               With neither, a new install gets them and an upgrade keeps
+               what's there.
+  --uninstall  remove the server, the tray's menu and login entries, the
+               commands in ~/.local/bin, the models and their caches.
+               Saved sessions, settings and exported documents stay.
+               Downloads nothing.
+  -h, --help   print this and change nothing
+
+Anything else is passed to vinowhisper-setup on a first install:
+  --yes, --device auto|NPU|GPU|CPU, --language ..., --dry-run
+EOF
+}
+
 main() {
     local tag="${VINO_UPDATE_TAG:-}" arg remove=0 gui=""
     local setup_args=()
@@ -181,7 +192,7 @@ main() {
             --gui) gui=1 ;;
             --no-gui) gui=0 ;;
             v[0-9]*) tag="$arg" ;;
-            -h|--help) sed -n '2,36p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//'; exit 0 ;;
+            -h|--help) usage; exit 0 ;;
             *) setup_args+=("$arg") ;;
         esac
     done
