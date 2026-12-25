@@ -272,6 +272,7 @@ impl vino_ui::eframe::App for SettingsWindow {
         if let Some(reason) = crate::lock(&self.refused).take() {
             // The tray put the file back.
             self.speech = Speech::load();
+            self.server = Server::load();
             self.notice = Some(reason);
         }
         let saved = self.show(ui);
@@ -320,7 +321,8 @@ impl SettingsWindow {
         if self.server_dirty {
             self.server_dirty = false;
             self.server.save();
-            forward::reload_tray(|_| {});
+            self.notice = None;
+            self.reload_speech(ctx);
         }
         if self.cleanup_dirty {
             self.cleanup_dirty = false;
@@ -337,13 +339,18 @@ impl SettingsWindow {
         if saved.speech {
             self.speech.save();
             self.notice = None;
-            let refused = Arc::clone(&self.refused);
-            let ctx = ctx.clone();
-            forward::reload_tray(move |reason| {
-                *crate::lock(&refused) = Some(reason);
-                ctx.request_repaint();
-            });
+            self.reload_speech(ctx);
         }
+    }
+
+    // The tray restarts the server, or says why it won't while dictating.
+    fn reload_speech(&self, ctx: &egui::Context) {
+        let refused = Arc::clone(&self.refused);
+        let ctx = ctx.clone();
+        forward::reload_tray(move |reason| {
+            *crate::lock(&refused) = Some(reason);
+            ctx.request_repaint();
+        });
     }
 }
 

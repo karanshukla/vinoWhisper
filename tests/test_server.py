@@ -201,7 +201,7 @@ class Loader:
     failure: failures.Failure | None = None
 
     def __init__(self, device, language, task):
-        self.device = device
+        self.device = self.device_choice = device
 
     def select_device(self):
         if self.select_error:
@@ -209,6 +209,7 @@ class Loader:
         return devices.Selection(devices.Device("CPU", "CPU"), warnings=("below NPU",))
 
     def load(self):
+        self.failure = type(self).failure
         if self.load_error:
             raise self.load_error
 

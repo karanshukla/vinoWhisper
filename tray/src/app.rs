@@ -56,7 +56,7 @@ use crate::paint::{self, Frame, Painter};
 use crate::portal::Portal;
 use crate::protocol::{Dictate, Event};
 use crate::session::{self, Session};
-use crate::settings::{Position, Settings, Source, Speech};
+use crate::settings::{Position, Server, Settings, Source, Speech};
 use crate::shortcut::{self, Shortcut};
 use crate::tray::{self, Tray};
 
@@ -65,7 +65,7 @@ const QUIT_AFTER: Duration = Duration::from_secs(5);
 
 const TICK: Duration = Duration::from_secs(1);
 
-const SWITCH_REFUSED: &str = "Finish dictating before changing the language";
+const SWITCH_REFUSED: &str = "Finish dictating before changing speech settings";
 const COPIED: &str = "Copied";
 const COPY_REFUSED: &str = "Finish dictating before copying";
 const NO_SETTINGS_WINDOW: &str =
@@ -145,6 +145,7 @@ pub struct App {
     captions: Captions,
     settings: Settings,
     speech: Speech,
+    server: Server,
     speech_pending: u32,
     speech_debounce: u64,
     source_override: Option<Source>,
@@ -248,6 +249,7 @@ pub fn run(options: Options) -> Result<(), String> {
         ticking: false,
         settings,
         speech: Speech::load(),
+        server: Server::load(),
         speech_pending: 0,
         speech_debounce: 0,
         source_override: options.source,
@@ -605,13 +607,30 @@ impl App {
                  changed from vinowhisper-gui (Shortcuts), not here"
             );
         }
-        if self.try_set_speech(Speech::load()) {
-            Ok(String::new())
-        } else {
-            // Undo the refused switch in the file the settings window reads.
-            self.speech.save();
-            Err(SWITCH_REFUSED.into())
+        // Undo a refused switch in the file the settings window reads.
+        if !self.try_set_server(Server::load()) {
+            self.server.save();
+            return Err(SWITCH_REFUSED.into());
         }
+        if !self.try_set_speech(Speech::load()) {
+            self.speech.save();
+            return Err(SWITCH_REFUSED.into());
+        }
+        Ok(String::new())
+    }
+
+    // The server reads its device from server.json when it starts.
+    fn try_set_server(&mut self, server: Server) -> bool {
+        if server == self.server {
+            return true;
+        }
+        if self.dictation.is_busy() {
+            self.refuse_speech_switch();
+            return false;
+        }
+        self.server = server;
+        self.restart_server();
+        true
     }
 
     fn try_set_speech(&mut self, speech: Speech) -> bool {
@@ -625,6 +644,11 @@ impl App {
         }
         self.speech = speech;
         speech.save();
+        self.restart_server();
+        true
+    }
+
+    fn restart_server(&mut self) {
         // Captions stop first so nothing is mid-request when the server goes away.
         self.stop_session();
         self.speech_debounce += 1;
@@ -638,7 +662,6 @@ impl App {
                 TimeoutAction::Drop
             },
         );
-        true
     }
 
     fn open_settings(&mut self, args: &[String]) {
@@ -659,7 +682,7 @@ impl App {
 
     // A restart drops the request in flight and the audio recorded so far, so say no.
     fn refuse_speech_switch(&mut self) {
-        eprintln!("[vinowhisper-tray] language not changed: {SWITCH_REFUSED}");
+        eprintln!("[vinowhisper-tray] speech setting not changed: {SWITCH_REFUSED}");
         self.flash(SWITCH_REFUSED);
         self.resend_tray_view();
     }
