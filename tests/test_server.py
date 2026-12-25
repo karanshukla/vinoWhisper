@@ -203,7 +203,7 @@ class Loader:
     def __init__(self, device, language, task):
         self.device = self.device_choice = device
 
-    def select_device(self):
+    def select_device(self, tried=None):
         if self.select_error:
             raise self.select_error
         return devices.Selection(devices.Device("CPU", "CPU"), warnings=("below NPU",))

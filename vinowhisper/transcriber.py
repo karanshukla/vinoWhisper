@@ -1,7 +1,7 @@
 import queue
 import sys
 import threading
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from pathlib import Path
 
 import numpy as np
@@ -63,10 +63,10 @@ class BaseTranscriber:
             "loaded": self._pipeline is not None,
         }
 
-    def select_device(self) -> devices.Selection:
-        self.selection = devices.select(
-            self._requested_device or config.DEFAULT_DEVICE, failed=failures.load()
-        )
+    def select_device(
+        self, tried: Mapping[str, failures.Failure] | None = None
+    ) -> devices.Selection:
+        self.selection = devices.select(self.device_choice, failed=failures.load(), tried=tried)
         return self.selection
 
     def load(self, *, record: bool = True) -> None:
@@ -169,16 +169,18 @@ class BaseTranscriber:
             thread.join(timeout=config.REQUEST_TIMEOUT_S)
 
     def _reload_after_reset(self, error: str) -> None:
-        # A device asked for by name is never swapped; an automatic pick falls back for this run only.
+        # A device that stays gone is swapped for this run only, a picked one too
+        # (pinned by `test_device_reset.py::test_a_picked_device_that_stays_gone_falls_back`).
         try:
             self.load(record=False)
             return
-        except Exception:
-            requested = self.device_choice
-            if self.selection is None or requested.lower() != config.AUTO_DEVICE:
+        except Exception as exc:
+            if self.selection is None:
                 raise
-        failed = dict(failures.load())
-        last_error: Exception | None = None
+            last_error = exc
+        requested = self.device_choice
+        marks = failures.load()
+        lost: dict[str, failures.Failure] = {}
         while True:
             name = self.selection.device.name
             print(
@@ -187,15 +189,16 @@ class BaseTranscriber:
                 file=sys.stderr,
                 flush=True,
             )
-            failed[name] = failures.Failure(
+            lost[name] = failures.Failure(
                 device=name, failed_at="this run", error=failures.summary(error)
             )
             try:
-                self.selection = devices.select(requested, failed=failed)
+                self.selection = devices.select(requested, failed=marks, tried=lost)
             except devices.DeviceError:
-                if last_error is not None:
-                    raise last_error from None
-                raise
+                raise last_error from None
+            if requested.lower() != config.AUTO_DEVICE:
+                for warning in self.selection.warnings:
+                    print(f"[vinowhisper-server] WARNING: {warning}", file=sys.stderr, flush=True)
             try:
                 self.load()
                 return

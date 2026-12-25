@@ -248,8 +248,16 @@ class Wizard:
     def check_model(self) -> Outcome:
         try:
             kind = devices.select(self.device).kind
-        except devices.DeviceError:
-            kind = "NPU"
+        except devices.DeviceError as exc:
+            if self.device.lower() == config.AUTO_DEVICE:
+                kind = "NPU"
+            elif devices.is_device_name(self.device):
+                kind = devices.kind_of(self.device)
+            else:
+                return Outcome(False, str(exc))
+        notice = other_device_notice(self.device, kind)
+        if notice:
+            self.say(f"  ⚠ {notice}")
         if self.model == config.CANARY_MODEL:
             return self.check_canary(kind)
         variant = export_variant(kind)
@@ -607,6 +615,16 @@ def export_argv(
     return argv
 
 
+def other_device_notice(requested: str, kind: str) -> str | None:
+    if not devices.is_device_name(requested) or devices.kind_of(requested) == kind:
+        return None
+    return (
+        f"You picked {requested}, but it can't be used here, so this sets up the model for "
+        f"{kind}, which the server will run on. Once {requested} works, re-run "
+        f"`vinowhisper-setup --device {requested}`."
+    )
+
+
 def export_variant(kind: str) -> str:
     return "npu" if kind == "NPU" else "stateful"
 
@@ -817,7 +835,10 @@ def main(argv: list[str] | None = None) -> int:
         "--device",
         default=None,
         metavar="NPU|GPU|CPU|auto",
-        help=f"Inference device (default: {config.DEFAULT_DEVICE}). Saved to {config.SERVER_FILE}.",
+        help=(
+            f"Inference device (default: {config.DEFAULT_DEVICE}). Saved to {config.SERVER_FILE}. "
+            "If it can't be used, the ones after it are tried: NPU, GPU, CPU."
+        ),
     )
     parser.add_argument(
         "--language",

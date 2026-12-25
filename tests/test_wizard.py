@@ -1,6 +1,8 @@
 """The guided install: the export commands, and the server step that replaced the units."""
 
 import sys
+import types
+from pathlib import Path
 
 import pytest
 from conftest import fake_version
@@ -275,6 +277,32 @@ def test_an_explicit_device_is_saved_and_a_plain_run_keeps_it(monkeypatch):
     assert again.device == "GPU"
     assert again.setup_server().ok
     assert config.load_device() == "GPU"
+
+
+def test_setup_says_when_it_exports_for_another_device_than_the_picked_one(monkeypatch):
+    said: list[str] = []
+    monkeypatch.setattr(wizard.Wizard, "say", lambda self, text="": said.append(text))
+    monkeypatch.setattr(wizard.devices, "select", lambda *a, **k: types.SimpleNamespace(kind="GPU"))
+    monkeypatch.setattr(config, "model_dir", lambda *a, **k: Path("/nowhere"))
+    monkeypatch.setattr(
+        wizard.Wizard, "_download_and_export", lambda self, *a: wizard.Outcome(True, a[0])
+    )
+
+    assert wizard.Wizard(device="NPU").check_model().summary == "stateful"
+    assert any("You picked NPU" in line and "for GPU" in line for line in said)
+    said.clear()
+    wizard.Wizard(device="GPU").check_model()
+    assert not any("You picked" in line for line in said)
+
+
+def test_setup_does_not_export_for_a_device_name_that_does_not_exist(monkeypatch):
+    def unusable(*args, **kwargs):
+        raise devices.DeviceError("requested device 'TPU' is not available")
+
+    monkeypatch.setattr(wizard.devices, "select", unusable)
+    outcome = wizard.Wizard(device="TPU").check_model()
+    assert outcome.ok is False
+    assert "TPU" in outcome.summary
 
 
 def test_a_server_that_will_not_stop_fails_the_step(monkeypatch):
@@ -1006,8 +1034,6 @@ def _model_fakes(
     fetch_error=None,
     export_ok=True,
 ):
-    import types
-
     if present:
         (tmp_path / ("npu-export" if kind == "NPU" else "stateful-export")).mkdir()
         (tmp_path / ("npu-export" if kind == "NPU" else "stateful-export") / "m.xml").write_text("")

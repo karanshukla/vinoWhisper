@@ -132,12 +132,12 @@ def _selected_device(inventory: list[devices.Device]) -> Result:
         selection = devices.select(config.load_device(), inventory)
     except devices.DeviceError as exc:
         return Result(FAIL, "selected device", str(exc))
-    return Result(
-        OK if not selection.degraded else WARN,
-        "selected device",
-        f"{selection.device.name}"
-        + ("" if not selection.degraded else " (NOT the NPU; captions will have higher lag)"),
-    )
+    detail = selection.device.name
+    if selection.degraded:
+        detail += " (NOT the NPU; captions will have higher lag)"
+    if selection.requested and not devices.matches(selection.device, selection.requested):
+        detail += f"\n{selection.warnings[0]}"
+    return Result(OK if not selection.degraded else WARN, "selected device", detail)
 
 
 def _openvino_version() -> str | None:
@@ -369,6 +369,9 @@ def health_results(payload: dict, address: object) -> list[Result]:
         )
     for warning in payload.get("warnings", []):
         results.append(Result(WARN, "server device", str(warning)))
+    cleanup_warning = (payload.get("cleanup") or {}).get("warning")
+    if cleanup_warning:
+        results.append(Result(WARN, "cleanup device", str(cleanup_warning)))
     return results
 
 

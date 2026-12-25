@@ -54,6 +54,40 @@ def kind_of(name: str) -> str:
     return name.split(".")[0].upper()
 
 
+def is_device_name(name: str) -> bool:
+    return re.fullmatch(r"(?:NPU|GPU|CPU)(?:\.\d+)?", name, re.IGNORECASE) is not None
+
+
+def matches(device: Device, requested: str) -> bool:
+    wanted = requested.upper()
+    return device.name.upper() == wanted or device.kind == wanted
+
+
+# A picked device first, then only the kinds after it; failed marks skip the rest, never the pick.
+# (pinned by `test_devices.py::test_a_picked_device_never_falls_back_to_one_before_it`)
+def candidates(
+    requested: str,
+    inventory: list[Device],
+    failed: Mapping[str, failures.Failure] | None = None,
+    tried: Mapping[str, failures.Failure] | None = None,
+) -> list[Device]:
+    failed, tried = failed or {}, tried or {}
+    picked: list[Device] = []
+    kinds: tuple[str, ...] = PREFERENCE
+    if requested.lower() != "auto":
+        picked = [device for device in inventory if matches(device, requested)]
+        kind = kind_of(requested)
+        known = kind in PREFERENCE and (bool(picked) or is_device_name(requested))
+        kinds = PREFERENCE[PREFERENCE.index(kind) + 1 :] if known else ()
+    rest = [
+        device
+        for kind in kinds
+        for device in inventory
+        if device.kind == kind and device.name not in failed
+    ]
+    return [device for device in picked + rest if device.name not in tried]
+
+
 def available() -> list[Device]:
     try:
         import openvino
@@ -83,31 +117,16 @@ def select(
     preferred: str | None = None,
     inventory: list[Device] | None = None,
     failed: Mapping[str, failures.Failure] | None = None,
+    tried: Mapping[str, failures.Failure] | None = None,
 ) -> Selection:
     devices = inventory if inventory is not None else available()
     if not devices:
         raise DeviceError("OpenVINO enumerated no devices at all")
-    failed = failed or {}
 
     if preferred and preferred.lower() != "auto":
-        wanted = preferred.upper()
-        for device in devices:
-            if device.name.upper() == wanted or device.kind == wanted:
-                # (pinned by `test_devices.py::test_an_explicit_device_is_tried_despite_its_mark`)
-                retry = (
-                    (
-                        f"{failed[device.name]}. Trying it anyway because you asked "
-                        "for it explicitly.",
-                    )
-                    if device.name in failed
-                    else ()
-                )
-                return Selection(
-                    device=device, requested=preferred, warnings=retry + _warnings(device)
-                )
-        names = ", ".join(device.name for device in devices)
-        raise DeviceError(f"requested device {preferred!r} is not available (have: {names})")
+        return _select_picked(preferred, devices, failed or {}, tried or {})
 
+    failed = {**(failed or {}), **(tried or {})}
     usable = [device for device in devices if device.name not in failed]
     skipped = tuple(
         f"{failed[device.name]}. Skipping it; {failures.CLEAR_HINT}."
@@ -134,6 +153,50 @@ def select(
         warnings=skipped
         + (f"{device.name} is not a device this has been tested on.",)
         + _warnings(device),
+    )
+
+
+def _select_picked(
+    preferred: str,
+    devices: list[Device],
+    failed: Mapping[str, failures.Failure],
+    tried: Mapping[str, failures.Failure],
+) -> Selection:
+    names = ", ".join(device.name for device in devices)
+    present = any(matches(device, preferred) for device in devices)
+    if not present and not is_device_name(preferred):
+        raise DeviceError(
+            f"requested device {preferred!r} is not available (have: {names}); "
+            "use NPU, GPU, CPU or auto"
+        )
+    reasons = [] if present else [f"it is not available (have: {names})"]
+    reasons += [f"{name} failed to load ({failure.error})" for name, failure in tried.items()]
+    order = candidates(preferred, devices, failed, tried)
+    after = {d.name for d in candidates(preferred, devices) if not matches(d, preferred)}
+    skipped = tuple(
+        f"{failure}. Skipping it; {failures.CLEAR_HINT}."
+        for name, failure in failed.items()
+        if name in after and name not in tried
+    )
+    if not order:
+        marks = "".join(f" {note}" for note in skipped)
+        raise DeviceError(
+            f"you picked {preferred}, but {'; '.join(reasons)}, and there is nothing after it "
+            f"to fall back to.{marks}"
+        )
+
+    device = order[0]
+    if reasons:
+        lead: tuple[str, ...] = (
+            f"You picked {preferred}, but {'; '.join(reasons)}. Running on {device.name} instead.",
+        )
+    elif device.name in failed:
+        # (pinned by `test_devices.py::test_an_explicit_device_is_tried_despite_its_mark`)
+        lead = (f"{failed[device.name]}. Trying it anyway because you asked for it explicitly.",)
+    else:
+        lead = ()
+    return Selection(
+        device=device, requested=preferred, warnings=lead + skipped + _warnings(device)
     )
 
 

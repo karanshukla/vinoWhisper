@@ -105,8 +105,9 @@ tray and window: `docs/development.md`.
   `IDLE_TIMEOUT_S`. Hiding the overlay has to stop the caption process, or scale-to-zero is lost.
 - It listens only on a Unix socket under `$XDG_RUNTIME_DIR` (0600 in a 0700 directory) and refuses to run without
   that variable. A localhost port would let any local account send audio or take the user's.
-- "auto" walks NPU, GPU, CPU. An explicit `--device` is refused, never downgraded, and anything below the NPU
-  carries a warning all the way to the status bar.
+- "auto" walks NPU, GPU, CPU. A picked `--device` is tried first, then only the ones after it, and the fallback
+  warning names both and the reason. An unknown name is an error. Anything below the NPU carries a warning all
+  the way to the status bar.
 - **Two exports, not interchangeable.** The NPU needs `--disable-stateful`; CPU and GPU need the stateful one.
   `config.model_dir(kind)` picks the directory.
 - **Pass `STATIC_PIPELINE=True` on the NPU.** Without it the error blames `beam_idx`, which reads as a broken export.

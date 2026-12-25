@@ -21,6 +21,7 @@ mod captions_page;
 mod cleanup_page;
 mod controls;
 mod dictation_page;
+mod general_page;
 mod labels;
 mod models;
 mod sessions_page;
@@ -38,17 +39,19 @@ enum Page {
     Dictation,
     Cleanup,
     Sessions,
+    General,
     About,
 }
 
 impl Page {
-    const ALL: [Page; 7] = [
+    const ALL: [Page; 8] = [
         Page::Shortcuts,
         Page::Captions,
         Page::Speech,
         Page::Dictation,
         Page::Cleanup,
         Page::Sessions,
+        Page::General,
         Page::About,
     ];
 
@@ -70,6 +73,7 @@ impl Page {
             Page::Dictation => "Dictation",
             Page::Cleanup => "Cleanup",
             Page::Sessions => "Sessions",
+            Page::General => "General",
             Page::About => vino_ui::about::TITLE,
         }
     }
@@ -77,9 +81,12 @@ impl Page {
     fn max_width(self) -> f32 {
         match self {
             Page::Shortcuts | Page::About => widgets::CONTENT_MAX,
-            Page::Captions | Page::Speech | Page::Dictation | Page::Cleanup | Page::Sessions => {
-                widgets::WIDE_MAX
-            }
+            Page::Captions
+            | Page::Speech
+            | Page::Dictation
+            | Page::Cleanup
+            | Page::Sessions
+            | Page::General => widgets::WIDE_MAX,
         }
     }
 
@@ -91,6 +98,7 @@ impl Page {
             Page::Dictation => Icon::Mic,
             Page::Cleanup => Icon::Cleanup,
             Page::Sessions => Icon::Sessions,
+            Page::General => Icon::Settings,
             Page::About => Icon::Info,
         }
     }
@@ -518,6 +526,7 @@ impl SettingsWindow {
                         Page::Dictation => self.dictation(ui),
                         Page::Cleanup => self.cleanup(ui),
                         Page::Sessions => self.sessions(ui),
+                        Page::General => saved.settings = self.general(ui),
                         Page::About => vino_ui::about::page_with_updates(ui, &mut self.updater),
                     }
                 });

@@ -4,18 +4,30 @@ vinoWhisper targets the Intel NPU so live captioning can run continuously withou
 
 ## Device selection
 
-By default (`--device auto`), selection walks **NPU → GPU → CPU**. An explicit `--device NPU` fails instead of silently downgrading. Fallbacks are reported in `~/.local/state/vinowhisper/server.log`, `/health`, `vinowhisper-doctor`, and the UI status bar (red border and `⚠` warning).
+By default (`--device auto`), selection walks **NPU → GPU → CPU**. A picked device is tried first, then only the ones after it:
+
+| Picked | Tried, in order |
+| --- | --- |
+| `NPU` | NPU, GPU, CPU |
+| `GPU` | GPU, CPU |
+| `CPU` | CPU |
+
+If the picked device isn't there or fails to load, the next one is used, and the warning names the device you picked, the one in use and why. A name that isn't a device is an error. The same order applies to the cleanup and summary model.
+
+A missing model export is not a device failure: the server stops and prints the command to run. After a fallback from the NPU that is the `stateful` export (see [Model exports](#model-exports)). `vinowhisper-setup --device NPU` on a machine where the NPU can't be used sets up the export for the device that will run, and says so.
+
+Fallbacks are reported in `~/.local/state/vinowhisper/server.log`, `/health`, `vinowhisper-doctor`, and the UI status bar (red border and `⚠` warning).
 
 ## When a device fails to compile
 
-OpenVINO can enumerate a device that fails later in `compile_model()` (for example, after a package update reverts a driver symlink). To avoid repeating failed loads, the server records the device and error in `~/.config/vinowhisper/failed-devices.json` and skips it on subsequent `--device auto` starts.
+OpenVINO can enumerate a device that fails later in `compile_model()` (for example, after a package update reverts a driver symlink). The server moves on to the next device in the same run, records the failed one and its error in `~/.config/vinowhisper/failed-devices.json`, and skips it on subsequent `--device auto` starts.
 
 Device-lost resets (caused when another process faults the NPU) reload the pipeline on the same device without writing `failed-devices.json`, falling back only if the reload itself fails.
 
 To clear failure marks after fixing a driver:
 
 - Run `vinowhisper-doctor` (clears all marks), or
-- Pass `--device NPU` explicitly (bypasses the mark; a successful load clears it).
+- Pass `--device NPU` explicitly (the picked device is tried despite its mark; a successful load clears it).
 
 ## Model exports
 

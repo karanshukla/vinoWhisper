@@ -381,3 +381,20 @@ def test_a_server_of_another_version_is_told_to_stop():
     results = doctor.health_results({"device": "NPU", "version": "0.0.1"}, "sock")
     assert find(results, "server version").status == doctor.WARN
     assert "--stop" in find(results, "server version").detail
+
+
+def test_a_picked_device_that_is_absent_is_a_warning_that_names_both(monkeypatch):
+    use_device(monkeypatch, "CPU")
+    monkeypatch.setattr(config, "load_device", lambda: "NPU")
+    result = find(doctor._devices(), "selected device")
+    assert result.status == doctor.WARN
+    assert "You picked NPU, but it is not available" in result.detail
+    assert "Running on CPU instead." in result.detail
+
+
+def test_health_passes_on_a_cleanup_fallback():
+    results = doctor.health_results(
+        {"device": "NPU", "version": doctor.VERSION, "cleanup": {"warning": "You picked X"}},
+        "sock",
+    )
+    assert find(results, "cleanup device").status == doctor.WARN
