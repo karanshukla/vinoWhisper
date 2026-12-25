@@ -133,10 +133,7 @@ impl SettingsWindow {
                     });
             }
             Row::new("Device")
-                .help(
-                    "Auto picks the best available hardware (NPU, then GPU, then CPU). \
-                     A picked device that can't be used falls back to the ones after it.",
-                )
+                .help("Auto picks the best available hardware (NPU, then GPU, then CPU).")
                 .show(ui, |ui, _| {
                     if segmented(
                         ui,
