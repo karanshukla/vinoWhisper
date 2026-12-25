@@ -1121,3 +1121,23 @@ fn the_system_title_bar_switch_starts_off_and_takes_the_app_s_buttons_away() {
             .is_none()
     );
 }
+
+#[test]
+fn speech_page_device_switch_updates_server_device_and_marks_dirty() {
+    let mut harness = harness(Page::Speech, WIDE);
+    harness.run();
+    assert_eq!(harness.state().window.server.device, Device::Auto);
+    assert!(!harness.state().window.server_dirty);
+
+    harness.get_by_role_and_label(Role::RadioGroup, "Device");
+    for label in ["Auto", "NPU", "GPU", "CPU"] {
+        harness.get_by_role_and_label(Role::RadioButton, label);
+    }
+
+    harness
+        .get_by_role_and_label(Role::RadioButton, "GPU")
+        .click();
+    harness.run();
+    assert_eq!(harness.state().window.server.device, Device::Gpu);
+    assert!(harness.state().window.server_dirty);
+}

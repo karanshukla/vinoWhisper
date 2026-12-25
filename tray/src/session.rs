@@ -87,11 +87,11 @@ pub fn stop_server(program: Option<&Path>) {
         Ok(status) if status.success() => {}
         Ok(status) => eprintln!(
             "[vinowhisper-tray] {SERVER} --stop failed ({status}); run it by hand to pick up \
-             the new language"
+             the new settings"
         ),
         Err(err) => eprintln!(
             "[vinowhisper-tray] could not run {} ({err}); run {SERVER} --stop to pick up \
-             the new language",
+             the new settings",
             program.display()
         ),
     }

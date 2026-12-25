@@ -37,6 +37,10 @@ class BaseTranscriber:
     def device(self) -> str:
         return self.selection.device.name if self.selection else (self._requested_device or "?")
 
+    @property
+    def device_choice(self) -> str:
+        return self._requested_device or config.DEFAULT_DEVICE
+
     def describe(self) -> dict:
         if self.selection is None:
             return {
@@ -170,19 +174,34 @@ class BaseTranscriber:
             self.load(record=False)
             return
         except Exception:
-            requested = self._requested_device or config.DEFAULT_DEVICE
+            requested = self.device_choice
             if self.selection is None or requested.lower() != config.AUTO_DEVICE:
                 raise
-        name = self.selection.device.name
-        print(
-            f"[vinowhisper-server] {name} did not come back after the reset; "
-            "falling back for this run",
-            file=sys.stderr,
-            flush=True,
-        )
-        lost = failures.Failure(device=name, failed_at="this run", error=failures.summary(error))
-        self.selection = devices.select(requested, failed={**failures.load(), name: lost})
-        self.load()
+        failed = dict(failures.load())
+        last_error: Exception | None = None
+        while True:
+            name = self.selection.device.name
+            print(
+                f"[vinowhisper-server] {name} did not come back after the reset; "
+                "falling back for this run",
+                file=sys.stderr,
+                flush=True,
+            )
+            failed[name] = failures.Failure(
+                device=name, failed_at="this run", error=failures.summary(error)
+            )
+            try:
+                self.selection = devices.select(requested, failed=failed)
+            except devices.DeviceError:
+                if last_error is not None:
+                    raise last_error from None
+                raise
+            try:
+                self.load()
+                return
+            except Exception as exc:
+                last_error = exc
+                error = str(exc)
 
 
 class WhisperTranscriber(BaseTranscriber):

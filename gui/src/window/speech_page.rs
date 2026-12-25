@@ -132,6 +132,19 @@ impl SettingsWindow {
                         });
                     });
             }
+            Row::new("Device")
+                .help("Auto picks the best available hardware (NPU, then GPU, then CPU).")
+                .show(ui, |ui, _| {
+                    if segmented(
+                        ui,
+                        "Device",
+                        &mut self.server.device,
+                        &Device::ALL,
+                        device_label,
+                    ) {
+                        self.server_dirty = true;
+                    }
+                });
         });
         changed
     }

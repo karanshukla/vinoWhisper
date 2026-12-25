@@ -98,3 +98,12 @@ pub(super) fn model_help(model: SpeechModel, installed: bool) -> &'static str {
         (SpeechModel::Canary, false) => "Not downloaded. Download it below to use Canary.",
     }
 }
+
+pub(super) fn device_label(device: Device) -> &'static str {
+    match device {
+        Device::Auto => "Auto",
+        Device::Npu => "NPU",
+        Device::Gpu => "GPU",
+        Device::Cpu => "CPU",
+    }
+}

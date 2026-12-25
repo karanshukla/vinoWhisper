@@ -318,8 +318,8 @@ mod tests {
     #[test]
     fn a_refusal_reads_without_the_program_name() {
         assert_eq!(
-            refusal("vinowhisper-tray: Finish dictating before changing the language\n"),
-            "Finish dictating before changing the language"
+            refusal("vinowhisper-tray: Finish dictating before changing speech settings\n"),
+            "Finish dictating before changing speech settings"
         );
     }
 

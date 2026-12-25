@@ -13,8 +13,8 @@ use crate::forward::{self, Shortcuts};
 use crate::model::{self, Line, ModelState, Status, Tool};
 use crate::sessions;
 use vinowhisper_settings::{
-    Cleanup, CleanupMode, EchoCancel, Language, Position, Settings, Source, Speech, SpeechModel,
-    Summaries, Task, TextSize, multilingual_installed, vocabulary,
+    Cleanup, CleanupMode, Device, EchoCancel, Language, Position, Server, Settings, Source, Speech,
+    SpeechModel, Summaries, Task, TextSize, multilingual_installed, vocabulary,
 };
 
 mod captions_page;
@@ -100,6 +100,8 @@ struct SettingsWindow {
     page: Page,
     settings: Settings,
     speech: Speech,
+    server: Server,
+    server_dirty: bool,
     cleanup: Cleanup,
     cleanup_dirty: bool,
     model: Arc<Mutex<ModelState>>,
@@ -170,6 +172,7 @@ fn updater() -> vino_ui::update::Updater {
 impl SettingsWindow {
     fn new(page: Option<Page>) -> Self {
         let mut window = Self::with(page, Settings::load(), Speech::load(), Cleanup::load());
+        window.server = Server::load();
         window.summaries = Summaries::load();
         window.vocabulary_path = vocabulary::path();
         window.vocabulary = vocabulary::load_from(&window.vocabulary_path);
@@ -192,6 +195,8 @@ impl SettingsWindow {
             page: page.unwrap_or(Page::Shortcuts),
             settings,
             speech,
+            server: Server::default(),
+            server_dirty: false,
             cleanup,
             cleanup_dirty: false,
             model: Arc::new(Mutex::new(ModelState::default())),
@@ -244,6 +249,9 @@ impl vino_ui::eframe::App for SettingsWindow {
     }
 
     fn on_exit(&mut self, _gl: Option<&vino_ui::eframe::glow::Context>) {
+        if self.server_dirty {
+            self.server.save();
+        }
         if self.cleanup_dirty {
             self.cleanup.save();
         }
@@ -264,6 +272,7 @@ impl vino_ui::eframe::App for SettingsWindow {
         if let Some(reason) = crate::lock(&self.refused).take() {
             // The tray put the file back.
             self.speech = Speech::load();
+            self.server = Server::load();
             self.notice = Some(reason);
         }
         let saved = self.show(ui);
@@ -309,6 +318,12 @@ impl SettingsWindow {
     }
 
     fn save_changed(&mut self, ctx: &egui::Context, saved: Saved) {
+        if self.server_dirty {
+            self.server_dirty = false;
+            self.server.save();
+            self.notice = None;
+            self.reload_speech(ctx);
+        }
         if self.cleanup_dirty {
             self.cleanup_dirty = false;
             self.cleanup.save();
@@ -324,13 +339,18 @@ impl SettingsWindow {
         if saved.speech {
             self.speech.save();
             self.notice = None;
-            let refused = Arc::clone(&self.refused);
-            let ctx = ctx.clone();
-            forward::reload_tray(move |reason| {
-                *crate::lock(&refused) = Some(reason);
-                ctx.request_repaint();
-            });
+            self.reload_speech(ctx);
         }
+    }
+
+    // The tray restarts the server, or says why it won't while dictating.
+    fn reload_speech(&self, ctx: &egui::Context) {
+        let refused = Arc::clone(&self.refused);
+        let ctx = ctx.clone();
+        forward::reload_tray(move |reason| {
+            *crate::lock(&refused) = Some(reason);
+            ctx.request_repaint();
+        });
     }
 }
 
