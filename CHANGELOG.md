@@ -13,6 +13,7 @@ hand-refined — the release workflow reads its notes from here, so edits stick.
 ### 🚀 Features
 
 - **The settings and sessions windows can use your desktop's title bar.** Turn on System title bar on the Captions page; it's off by default.
+- **They can use your desktop's colours too.** System colors, beside it, takes KDE's whole color scheme, or the accent color on other desktops. Also off by default, and kept readable whatever the scheme.
 
 ### ⚡ Performance
 

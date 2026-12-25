@@ -511,7 +511,8 @@ const TITLE: &str = "vinoWhisper settings";
 
 pub fn run(app_id: &str, page: Option<&str>) -> ExitCode {
     let page = page.and_then(Page::parse);
-    let app_title_bar = vino_ui::window::app_title_bar_unless(Settings::load().system_title_bar);
+    let settings = Settings::load();
+    let app_title_bar = vino_ui::window::app_title_bar_unless(settings.system_title_bar);
     let options = vino_ui::eframe::NativeOptions {
         viewport: vino_ui::window::viewport(
             egui::ViewportBuilder::default()
@@ -534,6 +535,7 @@ pub fn run(app_id: &str, page: Option<&str>) -> ExitCode {
         options,
         Box::new(move |cc| {
             theme::install(&cc.egui_ctx);
+            theme::use_system_colours(&cc.egui_ctx, settings.system_colors);
             let mut window = SettingsWindow::new(page);
             window.app_title_bar = app_title_bar;
             // Before the first frame, or a window opened in the background draws small.

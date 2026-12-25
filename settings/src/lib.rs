@@ -623,6 +623,8 @@ pub struct Settings {
     pub typing_idle_minutes: u64,
     /// The windows use the desktop's title bar instead of drawing their own.
     pub system_title_bar: bool,
+    /// The windows use the desktop's colours instead of vinoWhisper's.
+    pub system_colors: bool,
 }
 
 impl Default for Settings {
@@ -642,6 +644,7 @@ impl Default for Settings {
             smart_spacing: false,
             typing_idle_minutes: DEFAULT_TYPING_IDLE_MINUTES,
             system_title_bar: false,
+            system_colors: false,
         }
     }
 }
@@ -793,6 +796,7 @@ mod tests {
             smart_spacing: true,
             typing_idle_minutes: 0,
             system_title_bar: true,
+            system_colors: true,
         };
         settings.save_to(&path).unwrap();
         assert_eq!(Settings::load_from(&path), settings);

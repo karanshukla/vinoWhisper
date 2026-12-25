@@ -22,7 +22,7 @@ serde_json = "1.0.151"
 vinowhisper-settings = { path = "../settings" }
 # The overlay's captions and pill, drawn on the CPU, and the tray menu icons every
 # vinoPilot tray shares.
-vino-ui = { package = "vino-user-interface", version = "0.8.3", default-features = false, features = ["overlay"] }
+vino-ui = { package = "vino-user-interface", version = "0.8.5", default-features = false, features = ["overlay"] }
 # Right-to-left captions, which egui does not reorder.
 unicode-bidi = "0.3.18"
 # Already in the tree through ksni and ashpd; named here for the screen reader announcements.
