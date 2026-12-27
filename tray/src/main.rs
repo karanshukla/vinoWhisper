@@ -20,6 +20,7 @@ mod session;
 mod shortcut;
 mod summaries;
 mod tray;
+mod updates;
 
 use std::path::PathBuf;
 use std::process::ExitCode;

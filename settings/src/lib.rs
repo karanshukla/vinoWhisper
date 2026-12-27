@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 pub mod sandbox;
+pub mod upgrade;
 pub mod version;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -705,6 +706,10 @@ pub struct Settings {
     pub system_title_bar: bool,
     /// The windows use the desktop's colours instead of vinoWhisper's.
     pub system_colors: bool,
+    /// Ask GitHub once a day whether a newer release is out.
+    pub update_reminders: bool,
+    /// Install it too, when nothing is being captioned or dictated.
+    pub auto_update: bool,
 }
 
 impl Default for Settings {
@@ -725,6 +730,8 @@ impl Default for Settings {
             typing_idle_minutes: DEFAULT_TYPING_IDLE_MINUTES,
             system_title_bar: false,
             system_colors: false,
+            update_reminders: false,
+            auto_update: false,
         }
     }
 }
@@ -877,6 +884,8 @@ mod tests {
             typing_idle_minutes: 0,
             system_title_bar: true,
             system_colors: true,
+            update_reminders: true,
+            auto_update: true,
         };
         settings.save_to(&path).unwrap();
         assert_eq!(Settings::load_from(&path), settings);

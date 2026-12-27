@@ -59,6 +59,7 @@ use crate::session::{self, Session};
 use crate::settings::{Position, Server, Settings, Source, Speech};
 use crate::shortcut::{self, Shortcut};
 use crate::tray::{self, Tray};
+use crate::updates;
 
 const KILL_AFTER: Duration = Duration::from_secs(4);
 const QUIT_AFTER: Duration = Duration::from_secs(5);
@@ -91,6 +92,8 @@ pub enum Command {
     SpeechApplied,
     CopyRecent(u64),
     ClearRecent,
+    UpdateFound(String),
+    OpenAbout,
     ConfigureShortcut,
     OpenSettings,
     OpenVocabulary,
@@ -180,6 +183,7 @@ pub struct App {
     idle: bool,
     idle_timer: Option<IdleTimer>,
     tray_passive: bool,
+    update: Option<String>,
 }
 
 pub fn run(options: Options) -> Result<(), String> {
@@ -281,6 +285,7 @@ pub fn run(options: Options) -> Result<(), String> {
         idle: false,
         idle_timer: None,
         tray_passive: false,
+        update: None,
     };
     app.idle_timer = watch_idle(&app.handle);
     app.start_dictator();
@@ -295,6 +300,7 @@ pub fn run(options: Options) -> Result<(), String> {
     }
     app.track_idle();
     app.sync_tray();
+    app.remind_of_updates();
 
     event_loop
         .run(None, &mut app, |_| {})
@@ -410,6 +416,8 @@ impl App {
             Command::SpeechApplied => self.speech_applied(),
             Command::CopyRecent(id) => self.copy_recent(id),
             Command::ClearRecent => self.recent.clear(),
+            Command::UpdateFound(tag) => self.update_found(tag),
+            Command::OpenAbout => self.open_settings(&["--page".into(), "about".into()]),
             Command::ConfigureShortcut => self.shortcut.configure(),
             Command::OpenSettings => self.open_settings(&[]),
             Command::OpenVocabulary => self.open_settings(&["--page".into(), "dictation".into()]),
@@ -520,6 +528,42 @@ impl App {
         {
             eprintln!("[vinowhisper-tray] could not start the tray's idle timer: {err}");
         }
+    }
+
+    fn remind_of_updates(&mut self) {
+        let timer = Timer::from_duration(updates::FIRST_LOOK);
+        let started = self.handle.insert_source(timer, |_, _, app: &mut App| {
+            if app.settings.update_reminders {
+                let tx = app.tx.clone();
+                std::thread::spawn(move || {
+                    if let Some(tag) = updates::look() {
+                        let _ = tx.send(Command::UpdateFound(tag));
+                    }
+                });
+            }
+            TimeoutAction::ToDuration(updates::LOOK_EVERY)
+        });
+        if let Err(err) = started {
+            eprintln!("[vinowhisper-tray] no update reminders: {err}");
+        }
+    }
+
+    // Installing restarts the server and this tray, so it waits for an hourly look that finds
+    // nothing being captioned or dictated.
+    fn update_found(&mut self, tag: String) {
+        if !self.settings.update_reminders {
+            return;
+        }
+        self.update = Some(tag.clone());
+        let command = self.settings.auto_update.then(updates::unasked).flatten();
+        let in_use = self.visible || self.session.is_some() || self.dictation.is_busy();
+        if command.is_some() && in_use {
+            return;
+        }
+        std::thread::spawn(move || match command {
+            Some(command) if updates::first_try(&tag) => updates::install(&command, &tag),
+            _ => updates::notify(&tag),
+        });
     }
 
     fn show(&mut self) {
@@ -860,6 +904,10 @@ impl App {
             shortcut: self.shortcut_state.clone(),
             autostart: self.autostart,
             recent: self.recent.clone(),
+            update: self
+                .update
+                .clone()
+                .filter(|_| self.settings.update_reminders),
         }
     }
 

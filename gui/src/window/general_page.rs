@@ -4,7 +4,10 @@ impl SettingsWindow {
     // Tray is on the left: a tiling desktop with no colours to offer draws no Window group.
     pub(super) fn general(&mut self, ui: &mut egui::Ui) -> bool {
         let [tray, window] = widgets::columns(ui, |ui, column| match column {
-            Column::Left => self.tray(ui),
+            Column::Left => {
+                let tray = self.tray(ui);
+                tray | self.updates(ui)
+            }
             Column::Right => vino_ui::window::desktop_group(
                 ui,
                 &mut self.settings.system_title_bar,
@@ -13,6 +16,15 @@ impl SettingsWindow {
             ),
         });
         tray | window
+    }
+
+    fn updates(&mut self, ui: &mut egui::Ui) -> bool {
+        vino_ui::about::updates_group(
+            ui,
+            &self.updater,
+            &mut self.settings.update_reminders,
+            &mut self.settings.auto_update,
+        )
     }
 
     fn tray(&mut self, ui: &mut egui::Ui) -> bool {
