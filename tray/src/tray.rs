@@ -1,6 +1,6 @@
 use std::sync::OnceLock;
 
-use ksni::menu::{CheckmarkItem, RadioGroup, RadioItem, StandardItem, SubMenu};
+use ksni::menu::{CheckmarkItem, RadioGroup, RadioItem, StandardItem, Submenu};
 use ksni::{Category, MenuItem, ToolTip};
 use smithay_client_toolkit::reexports::calloop::channel::Sender;
 use vino_ui::tray::MenuIcon;
@@ -129,7 +129,7 @@ fn recent_menu(recent: &Recent) -> MenuItem<Tray> {
         .map(|(id, text)| {
             StandardItem {
                 label: recent_label(text),
-                activate: Box::new(move |tray: &mut Tray| tray.send(Command::CopyRecent(id))),
+                activate: Box::new(move |tray: &mut Tray, _| tray.send(Command::CopyRecent(id))),
                 ..Default::default()
             }
             .into()
@@ -150,7 +150,7 @@ fn recent_menu(recent: &Recent) -> MenuItem<Tray> {
             StandardItem {
                 label: "Clear".into(),
                 icon_name: MenuIcon::Clear.name().into(),
-                activate: Box::new(|tray: &mut Tray| tray.send(Command::ClearRecent)),
+                activate: Box::new(|tray: &mut Tray, _| tray.send(Command::ClearRecent)),
                 ..Default::default()
             }
             .into(),
@@ -160,12 +160,12 @@ fn recent_menu(recent: &Recent) -> MenuItem<Tray> {
     submenu.push(
         StandardItem {
             label: "Add to dictionary…".into(),
-            activate: Box::new(|tray: &mut Tray| tray.send(Command::OpenVocabulary)),
+            activate: Box::new(|tray: &mut Tray, _| tray.send(Command::OpenVocabulary)),
             ..Default::default()
         }
         .into(),
     );
-    SubMenu {
+    Submenu {
         label: "Recent dictations".into(),
         icon_name: MenuIcon::Recent.name().into(),
         submenu,
@@ -199,7 +199,7 @@ fn radio_menu<T: Copy + PartialEq + Send + Sync + 'static>(
     name: fn(T) -> &'static str,
     command: fn(T) -> Command,
 ) -> MenuItem<Tray> {
-    SubMenu {
+    Submenu {
         label: label.into(),
         icon_name: icon.name().into(),
         submenu: vec![
@@ -208,7 +208,7 @@ fn radio_menu<T: Copy + PartialEq + Send + Sync + 'static>(
                     .iter()
                     .position(|option| *option == selected)
                     .unwrap_or(0),
-                select: Box::new(move |tray: &mut Tray, index| {
+                select: Box::new(move |tray: &mut Tray, index, _| {
                     if let Some(option) = options.get(index) {
                         tray.send(command(*option));
                     }
@@ -262,7 +262,7 @@ impl ksni::Tray for Tray {
         }
     }
 
-    fn activate(&mut self, _x: i32, _y: i32) {
+    fn activate(&mut self, _x: i32, _y: i32, _token: Option<String>) {
         self.send(Command::Toggle);
     }
 
@@ -271,7 +271,7 @@ impl ksni::Tray for Tray {
             CheckmarkItem {
                 label: "Show captions".into(),
                 checked: self.view.visible,
-                activate: Box::new(|tray: &mut Self| {
+                activate: Box::new(|tray: &mut Self, _| {
                     tray.send(if tray.view.visible {
                         Command::Hide
                     } else {
@@ -302,14 +302,14 @@ impl ksni::Tray for Tray {
             StandardItem {
                 label: "Settings…".into(),
                 icon_name: MenuIcon::Settings.name().into(),
-                activate: Box::new(|tray: &mut Self| tray.send(Command::OpenSettings)),
+                activate: Box::new(|tray: &mut Self, _| tray.send(Command::OpenSettings)),
                 ..Default::default()
             }
             .into(),
             CheckmarkItem {
                 label: "Start at login".into(),
                 checked: self.view.autostart,
-                activate: Box::new(|tray: &mut Self| {
+                activate: Box::new(|tray: &mut Self, _| {
                     tray.send(Command::SetAutostart(!tray.view.autostart))
                 }),
                 ..Default::default()
@@ -319,7 +319,7 @@ impl ksni::Tray for Tray {
             StandardItem {
                 label: "Quit".into(),
                 icon_name: MenuIcon::Quit.name().into(),
-                activate: Box::new(|tray: &mut Self| tray.send(Command::Quit)),
+                activate: Box::new(|tray: &mut Self, _| tray.send(Command::Quit)),
                 ..Default::default()
             }
             .into(),
@@ -339,7 +339,7 @@ fn update_item(tag: &str) -> MenuItem<Tray> {
     StandardItem {
         label: format!("Update to {}…", escape_access_keys(tag)),
         icon_name: MenuIcon::Update.name().into(),
-        activate: Box::new(|tray: &mut Tray| tray.send(Command::OpenAbout)),
+        activate: Box::new(|tray: &mut Tray, _| tray.send(Command::OpenAbout)),
         ..Default::default()
     }
     .into()
@@ -366,7 +366,7 @@ mod tests {
             .filter_map(|item| match item {
                 MenuItem::Standard(item) => Some(item.label.clone()),
                 MenuItem::Checkmark(item) => Some(item.label.clone()),
-                MenuItem::SubMenu(item) => Some(item.label.clone()),
+                MenuItem::Submenu(item) => Some(item.label.clone()),
                 _ => None,
             })
             .collect()
@@ -399,7 +399,7 @@ mod tests {
             match item {
                 MenuItem::Standard(item) => out.push(item.label.clone()),
                 MenuItem::Checkmark(item) => out.push(item.label.clone()),
-                MenuItem::SubMenu(item) => {
+                MenuItem::Submenu(item) => {
                     out.push(item.label.clone());
                     all_labels(&item.submenu, out);
                 }
@@ -465,7 +465,7 @@ mod tests {
             let listen = menu
                 .iter()
                 .find_map(|item| match item {
-                    MenuItem::SubMenu(menu) if menu.label == "Listen to" => Some(menu),
+                    MenuItem::Submenu(menu) if menu.label == "Listen to" => Some(menu),
                     _ => None,
                 })
                 .expect("a Listen to submenu");
@@ -546,7 +546,7 @@ mod tests {
         for item in tray(view()).menu() {
             match item {
                 MenuItem::Standard(item) => assert!(!item.icon_name.is_empty(), "{}", item.label),
-                MenuItem::SubMenu(item) => assert!(!item.icon_name.is_empty(), "{}", item.label),
+                MenuItem::Submenu(item) => assert!(!item.icon_name.is_empty(), "{}", item.label),
                 _ => {}
             }
         }
@@ -567,7 +567,7 @@ mod tests {
     }
 
     fn submenu_labels(item: &MenuItem<Tray>) -> Vec<String> {
-        let MenuItem::SubMenu(menu) = item else {
+        let MenuItem::Submenu(menu) = item else {
             panic!("a submenu");
         };
         labels(&menu.submenu)
@@ -577,7 +577,7 @@ mod tests {
     fn an_empty_history_says_none_yet_and_offers_no_clear() {
         let item = recent_menu(&Recent::default());
         assert_eq!(submenu_labels(&item), ["None yet", "Add to dictionary…"]);
-        let MenuItem::SubMenu(menu) = &item else {
+        let MenuItem::Submenu(menu) = &item else {
             panic!("a submenu");
         };
         let MenuItem::Standard(none) = &menu.submenu[0] else {

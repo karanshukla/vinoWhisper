@@ -1,10 +1,11 @@
 use std::collections::HashMap;
+use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use futures_lite::StreamExt;
 use serde::Deserialize;
-use zbus::zvariant::Value;
+use zbus::Variant;
 
 use crate::APP_ID;
 
@@ -149,13 +150,14 @@ async fn send(notice: &Notice, open: fn(&[String])) -> zbus::Result<()> {
     let session = zbus::Connection::session().await?;
     let rule = zbus::MatchRule::builder()
         .msg_type(zbus::message::Type::Signal)
-        .interface("org.freedesktop.Notifications")?
-        .build();
+        .interface("org.freedesktop.Notifications")
+        .build()?;
     // Subscribed before Notify, so a quick click is not missed.
-    let mut signals = zbus::MessageStream::for_match_rule(rule, &session, Some(8)).await?;
-    let hints: HashMap<&str, Value> = HashMap::from([
-        ("desktop-entry", Value::from(APP_ID)),
-        ("category", Value::from("transfer.complete")),
+    let mut signals =
+        zbus::MessageStream::for_match_rule(rule, &session, NonZeroUsize::new(8)).await?;
+    let hints: HashMap<&str, Variant> = HashMap::from([
+        ("desktop-entry", Variant::from(APP_ID)),
+        ("category", Variant::from("transfer.complete")),
     ]);
     let reply = session
         .call_method(
