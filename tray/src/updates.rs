@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use vino_ui::App;
 use vino_ui::update::Daily;
-use zbus::zvariant::Value;
+use zbus::Variant;
 
 use crate::APP_ID;
 use crate::settings::upgrade::{Upgrade, upgrade};
@@ -57,9 +57,9 @@ pub fn notify(tag: &str) {
 
 async fn send(tag: &str) -> zbus::Result<()> {
     let session = zbus::Connection::session().await?;
-    let hints: HashMap<&str, Value> = HashMap::from([
-        ("desktop-entry", Value::from(APP_ID)),
-        ("urgency", Value::U8(0)),
+    let hints: HashMap<&str, Variant> = HashMap::from([
+        ("desktop-entry", Variant::from(APP_ID)),
+        ("urgency", Variant::U8(0)),
     ]);
     session
         .call_method(

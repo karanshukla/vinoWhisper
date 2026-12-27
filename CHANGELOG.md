@@ -16,6 +16,10 @@ hand-refined — the release workflow reads its notes from here, so edits stick.
 - **It can install them too**, when nothing is being captioned or dictated. Also off by default. A build from source is never touched, and a system-wide Flatpak only gets the reminder, because installing there needs your password.
 - **About shows what changed in the new release.**
 
+### 🐛 Bug Fixes
+
+- **Another program on your computer can no longer cut the tray off from D-Bus** with a malformed message ([RUSTSEC-2026-0724](https://rustsec.org/advisories/RUSTSEC-2026-0724)).
+
 ## [1.13.0] - 2026-12-25
 
 ### 🚀 Features

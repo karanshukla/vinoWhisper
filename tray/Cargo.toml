@@ -15,7 +15,7 @@ ashpd = { version = "0.14.0", default-features = false, features = ["async-io", 
 async-io = "2.6.0"
 async-channel = "2.5.0"
 futures-lite = "2.6.1"
-ksni = { version = "0.3.6", default-features = false, features = ["blocking", "async-io"] }
+ksni = { version = "0.4.0", default-features = false, features = ["blocking", "zruntime"] }
 rustix = { version = "1.1.4", features = ["fs", "net", "process", "time"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.151"
@@ -26,7 +26,7 @@ vino-ui = { package = "vino-user-interface", version = "0.8.6", default-features
 # Right-to-left captions, which egui does not reorder.
 unicode-bidi = "0.3.18"
 # Already in the tree through ksni and ashpd; named here for the screen reader announcements.
-zbus = { version = "5.19.0", default-features = false, features = ["async-io"] }
+zbus = { version = "6.9.0", default-features = false, features = ["default-rt", "proxy"] }
 smithay-client-toolkit = { version = "0.21.1", default-features = false, features = ["calloop"] }
 
 [profile.release]

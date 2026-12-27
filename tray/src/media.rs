@@ -1,7 +1,7 @@
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::Duration;
 
-use zbus::zvariant::OwnedValue;
+use zbus::OwnedVariant;
 
 const PREFIX: &str = "org.mpris.MediaPlayer2.";
 const PATH: &str = "/org/mpris/MediaPlayer2";
@@ -121,7 +121,7 @@ struct Bus(zbus::Connection);
 impl Bus {
     fn connect() -> zbus::Result<Bus> {
         async_io::block_on(async {
-            let connection = zbus::connection::Builder::session()?
+            let connection = zbus::connection::Builder::session()
                 .method_timeout(CALL_TIMEOUT)
                 .build()
                 .await?;
@@ -153,7 +153,7 @@ impl Players for Bus {
             &(PLAYER, "PlaybackStatus"),
         ))
         .ok()?;
-        let value = reply.body().deserialize::<OwnedValue>().ok()?;
+        let value = reply.body().deserialize::<OwnedVariant>().ok()?;
         String::try_from(value).ok()
     }
 

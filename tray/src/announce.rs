@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use zbus::zvariant::Value;
+use zbus::Variant;
 
 use crate::APP_ID;
 
@@ -24,10 +24,10 @@ async fn send(message: &str) -> zbus::Result<()> {
     if !screen_reader_on(&session).await {
         return Ok(());
     }
-    let hints: HashMap<&str, Value> = HashMap::from([
-        ("urgency", Value::U8(1)),
-        ("transient", Value::Bool(true)),
-        ("desktop-entry", Value::from(APP_ID)),
+    let hints: HashMap<&str, Variant> = HashMap::from([
+        ("urgency", Variant::U8(1)),
+        ("transient", Variant::Bool(true)),
+        ("desktop-entry", Variant::from(APP_ID)),
     ]);
     session
         .call_method(
@@ -63,12 +63,7 @@ async fn screen_reader_on(session: &zbus::Connection) -> bool {
         .await;
     reply
         .ok()
-        .and_then(|reply| {
-            reply
-                .body()
-                .deserialize::<zbus::zvariant::OwnedValue>()
-                .ok()
-        })
+        .and_then(|reply| reply.body().deserialize::<zbus::OwnedVariant>().ok())
         .and_then(|value| bool::try_from(value).ok())
         .unwrap_or(false)
 }
