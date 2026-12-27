@@ -14,7 +14,7 @@ The overlay, tray icon and settings window come with it, except on GNOME, which 
 
 ## Upgrading
 
-Use **Check for updates** under Settings → About, or run `vinowhisper-upgrade`. Both update the wheel and GUI binaries while keeping your exported models.
+Use **Check for updates** under Settings → About, or run `vinowhisper-upgrade`. Both update the wheel and GUI binaries while keeping your exported models. Settings → General can also remind you once a day, or install updates by itself; both are off by default.
 
 ## Installing from a git checkout
 

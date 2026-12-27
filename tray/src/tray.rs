@@ -25,6 +25,8 @@ pub struct View {
     pub passive: bool,
     pub autostart: bool,
     pub recent: Recent,
+    /// A newer release, while reminders are on.
+    pub update: Option<String>,
 }
 
 pub struct Tray {
@@ -265,7 +267,7 @@ impl ksni::Tray for Tray {
     }
 
     fn menu(&self) -> Vec<MenuItem<Self>> {
-        vec![
+        let mut items = vec![
             CheckmarkItem {
                 label: "Show captions".into(),
                 checked: self.view.visible,
@@ -321,8 +323,26 @@ impl ksni::Tray for Tray {
                 ..Default::default()
             }
             .into(),
-        ]
+        ];
+        if let Some(tag) = &self.view.update {
+            let before_settings = items.len() - UNDER_THE_UPDATE;
+            items.insert(before_settings, update_item(tag));
+        }
+        items
     }
+}
+
+/// Settings, Start at login, the separator and Quit.
+const UNDER_THE_UPDATE: usize = 4;
+
+fn update_item(tag: &str) -> MenuItem<Tray> {
+    StandardItem {
+        label: format!("Update to {}…", escape_access_keys(tag)),
+        icon_name: MenuIcon::Update.name().into(),
+        activate: Box::new(|tray: &mut Tray| tray.send(Command::OpenAbout)),
+        ..Default::default()
+    }
+    .into()
 }
 
 #[cfg(test)]
@@ -365,6 +385,7 @@ mod tests {
             passive: false,
             autostart: false,
             recent: Recent::default(),
+            update: None,
         }
     }
 
@@ -589,5 +610,26 @@ mod tests {
     #[test]
     fn underscores_in_a_label_are_escaped() {
         assert_eq!(recent_label("snake_case"), "snake__case");
+    }
+
+    #[test]
+    fn a_newer_release_is_one_row_above_settings() {
+        let labels = |update: Option<&str>| -> Vec<String> {
+            let menu = tray(View {
+                update: update.map(str::to_owned),
+                ..view()
+            })
+            .menu();
+            menu.iter()
+                .filter_map(|item| match item {
+                    MenuItem::Standard(item) => Some(item.label.clone()),
+                    _ => None,
+                })
+                .collect()
+        };
+        assert!(!labels(None).iter().any(|label| label.contains("Update")));
+        let shown = labels(Some("v9.0.0"));
+        let at = shown.iter().position(|label| label == "Update to v9.0.0…");
+        assert_eq!(shown[at.unwrap() + 1], "Settings…");
     }
 }

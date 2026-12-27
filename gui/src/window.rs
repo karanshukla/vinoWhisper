@@ -160,20 +160,12 @@ fn updater() -> vino_ui::update::Updater {
         vino_ui::App::Whisper,
         vinowhisper_settings::version::VERSION,
     );
-    if vinowhisper_settings::sandbox::flatpak_id().is_some() {
-        return if vinowhisper_settings::sandbox::is_release() {
-            updater.with_command(["vinowhisper-flatpak-update"])
-        } else {
-            updater
-        };
-    }
-    match std::env::var_os("HOME")
-        .map(|home| std::path::PathBuf::from(home).join(".local/bin/vinowhisper-upgrade"))
-    {
-        Some(upgrade) if upgrade.is_file() => {
-            updater.with_command([upgrade.to_string_lossy().into_owned()])
+    match vinowhisper_settings::upgrade::upgrade() {
+        Some(upgrade) if upgrade.asks_for_password => {
+            updater.with_command(upgrade.command).asking_for_password()
         }
-        _ => updater,
+        Some(upgrade) => updater.with_command(upgrade.command),
+        None => updater,
     }
 }
 
@@ -372,6 +364,15 @@ impl SettingsWindow {
         let window = ctx.content_rect().width();
         let wide = window >= widgets::SIDEBAR_FROM;
         let mut saved = Saved::default();
+        // The installer restarts the tray and the server: a running tray does it when idle.
+        let install = self.settings.auto_update
+            && matches!(&*crate::lock(&self.shortcuts), Shortcuts::Stopped);
+        vino_ui::about::remind(
+            ctx,
+            &mut self.updater,
+            self.settings.update_reminders,
+            install,
+        );
         let tray = match &*crate::lock(&self.shortcuts) {
             Shortcuts::Stopped => Some((ChipKind::Warn, "Tray not running")),
             Shortcuts::Bound { .. } | Shortcuts::Unavailable => {
@@ -421,7 +422,10 @@ impl SettingsWindow {
                             page.title(),
                             &tab_name(page),
                             self.page == page,
-                            page.beta().then_some("Beta"),
+                            match page {
+                                Page::About => self.updater.available(),
+                                page => page.beta().then_some("Beta"),
+                            },
                         )
                         .clicked()
                         {
