@@ -56,17 +56,27 @@ def _distro() -> Result:
     return Result(OK, "distro", str(info))
 
 
+def _pkg_version(module: object) -> str:
+    version = getattr(module, "__version__", None) or getattr(module, "VERSION", None)
+    if version:
+        return str(version)
+    getter = getattr(module, "get_version", None)
+    if callable(getter):
+        return str(getter())
+    return "unknown"
+
+
 def _openvino() -> list[Result]:
     try:
         import openvino
     except ImportError as exc:
         return [Result(FAIL, "openvino", f"{exc} (run `uv sync`)")]
 
-    results = [Result(OK, "openvino", openvino.VERSION)]
+    results = [Result(OK, "openvino", _pkg_version(openvino))]
     try:
         import openvino_genai
 
-        results.append(Result(OK, "openvino-genai", openvino_genai.VERSION))
+        results.append(Result(OK, "openvino-genai", _pkg_version(openvino_genai)))
     except ImportError as exc:
         results.append(Result(FAIL, "openvino-genai", str(exc)))
     return results
@@ -145,7 +155,7 @@ def _openvino_version() -> str | None:
         import openvino
     except ImportError:
         return None
-    return str(openvino.VERSION)
+    return _pkg_version(openvino)
 
 
 def _ovfetch() -> list[Result]:
