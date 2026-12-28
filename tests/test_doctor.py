@@ -398,3 +398,18 @@ def test_health_passes_on_a_cleanup_fallback():
         "sock",
     )
     assert find(results, "cleanup device").status == doctor.WARN
+
+
+def test_openvino_version_supports_dunder_version_without_VERSION(monkeypatch):
+    import sys
+    import types
+
+    ov = types.SimpleNamespace(__version__="2026.5.1")
+    genai = types.SimpleNamespace(__version__="2026.5.1.0")
+    monkeypatch.setitem(sys.modules, "openvino", ov)
+    monkeypatch.setitem(sys.modules, "openvino_genai", genai)
+    results = doctor._openvino()
+    assert [(r.status, r.label, r.detail) for r in results] == [
+        (doctor.OK, "openvino", "2026.5.1"),
+        (doctor.OK, "openvino-genai", "2026.5.1.0"),
+    ]
