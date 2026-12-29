@@ -10,6 +10,7 @@ on:
     paths:
       - "pyproject.toml"
       - "uv.lock"
+      - "vinowhisper/doctor.py"
       - ".github/workflows/deps-canary.yml"
 
 permissions:
@@ -34,6 +35,23 @@ jobs:
           print("openvino-genai", openvino_genai.__version__)
           # Enumeration only; the runner has no NPU
           print("devices:", openvino.Core().available_devices)
+          PY
+
+      # The unit tests stub OpenVINO, so only this runs the doctor against the
+      # real one. It exits 1 here (no NPU, models or audio), so just the rows a
+      # runner can pass are checked; a crash prints no JSON and fails too.
+      - name: The doctor can read OpenVINO
+        run: |
+          uv run vinowhisper-doctor --json --no-probe > doctor.json || true
+          uv run python - <<'PY'
+          import json, sys
+          rows = {c["label"]: c for c in json.load(open("doctor.json"))["checks"]}
+          bad = False
+          for label in ("openvino", "openvino-genai", "devices"):
+              row = rows.get(label, {"status": "missing", "detail": ""})
+              print(f"{row['status']:>7} {label}: {row['detail']}")
+              bad |= row["status"] != "ok"
+          sys.exit("::error::vinowhisper-doctor can't read OpenVINO" if bad else 0)
           PY
 
       # A resolve can succeed with an optimum-cli that dies on import (#24)

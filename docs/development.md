@@ -110,7 +110,7 @@ Release builds stamp `VINOWHISPER_VERSION` into Rust binaries (`settings/src/ver
 | `ci.yml` | Push, PR | `uv lock --check`, Ruff, mypy, pytest + coverage (Python 3.11–3.13), wheel smoke test, `shellcheck`, Rust tests/coverage/MSRV, Doc Links |
 | `bandit.yml` | Push/PR to `main`, weekly | Bandit security scan |
 | `audit.yml` | Weekly, lockfile changes | `pip-audit` and `cargo audit` |
-| `deps-canary.yml` | Weekly, lockfile changes | Verifies full OpenVINO/export resolve and `optimum-cli env` |
+| `deps-canary.yml` | Weekly, lockfile or `doctor.py` changes | Verifies full OpenVINO/export resolve, `vinowhisper-doctor` and `optimum-cli env` |
 | `release.yml` | `v*` tag push | Builds musl tray + wheel, publishes to PyPI (OIDC), creates GitHub Release, triggers Flatpak build |
 | `flatpak.yml` | `packaging/flatpak/` PRs, `release.yml`, manual | Builds and smoke-tests the Flatpak bundle |
 
