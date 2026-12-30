@@ -157,7 +157,7 @@ pub struct App {
     generation: u64,
     restart_pending: bool,
     quitting: bool,
-    caption_program: Option<PathBuf>,
+    programs: session::Programs,
     caption_override: Option<PathBuf>,
     autostart: bool,
 
@@ -175,8 +175,6 @@ pub struct App {
     spacing: Spacing,
     dictator: Option<Dictator>,
     dictator_generation: u64,
-    dictate_program: Option<PathBuf>,
-    server_program: Option<PathBuf>,
     portal: Portal,
     media: Media,
     lingering: Option<u64>,
@@ -262,9 +260,7 @@ pub fn run(options: Options) -> Result<(), String> {
         generation: 0,
         restart_pending: false,
         quitting: false,
-        caption_program: session::find_caption(options.caption.as_deref()),
-        dictate_program: session::find_sibling(session::DICTATE, options.caption.as_deref()),
-        server_program: session::find_sibling(session::SERVER, options.caption.as_deref()),
+        programs: session::Programs::default(),
         caption_override: options.caption,
         autostart: install::autostart_enabled(),
         handle,
@@ -717,7 +713,8 @@ impl App {
     fn apply_speech(&mut self) {
         self.speech_pending += 1;
         let tx = self.tx.clone();
-        let server = self.server_program.clone();
+        self.find_programs();
+        let server = self.programs.server.clone();
         std::thread::spawn(move || {
             session::stop_server(server.as_deref());
             let _ = tx.send(Command::SpeechApplied);
@@ -777,6 +774,10 @@ impl App {
             .is_some_and(|session| session.generation == generation)
     }
 
+    fn find_programs(&mut self) {
+        self.programs.find_missing(self.caption_override.as_deref());
+    }
+
     fn start_session(&mut self) {
         match &self.session {
             Some(session) if session.stopping() => {
@@ -790,7 +791,8 @@ impl App {
         self.captions.reset();
         self.captions
             .set_hide_after(self.settings.hide_after_silence_s);
-        match &self.caption_program {
+        self.find_programs();
+        match &self.programs.caption {
             None => self.captions.fail(session::not_found_message()),
             Some(program) => {
                 match Session::start(

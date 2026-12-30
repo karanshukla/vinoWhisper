@@ -19,14 +19,45 @@ pub const DICTATE: &str = "vinowhisper-dictate";
 
 const STDERR_TAIL: usize = 8;
 
+// The installer can start the tray before it links the commands
+// (pinned by `tests::a_command_linked_after_the_tray_started_is_found`).
+#[derive(Default)]
+pub struct Programs {
+    pub caption: Option<PathBuf>,
+    pub dictate: Option<PathBuf>,
+    pub server: Option<PathBuf>,
+}
+
+impl Programs {
+    pub fn find_missing(&mut self, explicit: Option<&Path>) {
+        if self.caption.is_none() || self.dictate.is_none() || self.server.is_none() {
+            self.find_missing_in(explicit, &search_dirs());
+        }
+    }
+
+    fn find_missing_in(&mut self, explicit: Option<&Path>, dirs: &[PathBuf]) {
+        let named = explicit.map(Path::to_path_buf).or_else(caption_from_env);
+        let beside = named.as_deref().and_then(Path::parent);
+        let sibling = |name| {
+            find_in(
+                beside.into_iter().chain(dirs.iter().map(PathBuf::as_path)),
+                name,
+            )
+        };
+        self.dictate = self.dictate.take().or_else(|| sibling(DICTATE));
+        self.server = self.server.take().or_else(|| sibling(SERVER));
+        self.caption = self
+            .caption
+            .take()
+            .or_else(|| named.clone())
+            .or_else(|| find_in(dirs.iter().map(PathBuf::as_path), PROGRAM));
+    }
+}
+
 pub fn find_caption(explicit: Option<&Path>) -> Option<PathBuf> {
-    if let Some(path) = explicit {
-        return Some(path.to_owned());
-    }
-    if let Some(path) = caption_from_env() {
-        return Some(path);
-    }
-    find_on_path(PROGRAM)
+    let mut programs = Programs::default();
+    programs.find_missing(explicit);
+    programs.caption
 }
 
 fn caption_from_env() -> Option<PathBuf> {
@@ -35,28 +66,21 @@ fn caption_from_env() -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
-pub fn find_sibling(name: &str, caption: Option<&Path>) -> Option<PathBuf> {
-    let beside = caption
-        .map(Path::to_path_buf)
-        .or_else(caption_from_env)
-        .and_then(|path| path.parent().map(|dir| dir.join(name)))
-        .filter(|candidate| is_executable(candidate));
-    beside.or_else(|| find_on_path(name))
-}
-
-fn find_on_path(name: &str) -> Option<PathBuf> {
-    let on_path = std::env::var_os("PATH")
-        .map(|path| std::env::split_paths(&path).collect::<Vec<_>>())
+fn search_dirs() -> Vec<PathBuf> {
+    let mut dirs: Vec<PathBuf> = std::env::var_os("PATH")
+        .map(|path| std::env::split_paths(&path).collect())
         .unwrap_or_default();
-    let fallbacks = [
-        Some(settings::home().join(".local/bin")),
+    dirs.push(settings::home().join(".local/bin"));
+    dirs.extend(
         std::env::current_exe()
             .ok()
             .and_then(|exe| exe.parent().map(Path::to_path_buf)),
-    ];
-    on_path
-        .into_iter()
-        .chain(fallbacks.into_iter().flatten())
+    );
+    dirs
+}
+
+fn find_in<'a>(dirs: impl IntoIterator<Item = &'a Path>, name: &str) -> Option<PathBuf> {
+    dirs.into_iter()
         .map(|dir| dir.join(name))
         .find(|candidate| is_executable(candidate))
 }
@@ -247,6 +271,28 @@ impl Session {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_command_linked_after_the_tray_started_is_found() {
+        let dir = std::env::temp_dir().join(format!("vinowhisper-programs-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let dirs = [dir.clone()];
+        let mut programs = Programs::default();
+        programs.find_missing_in(None, &dirs);
+        assert!(programs.caption.is_none() && programs.dictate.is_none());
+        for name in [PROGRAM, DICTATE, SERVER] {
+            let path = dir.join(name);
+            std::fs::write(&path, "").unwrap();
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        programs.find_missing_in(None, &dirs);
+        assert_eq!(programs.caption, Some(dir.join(PROGRAM)));
+        assert_eq!(programs.dictate, Some(dir.join(DICTATE)));
+        assert_eq!(programs.server, Some(dir.join(SERVER)));
+        std::fs::remove_dir_all(&dir).unwrap();
+        programs.find_missing_in(None, &dirs);
+        assert_eq!(programs.caption, Some(dir.join(PROGRAM)), "kept once found");
+    }
 
     #[test]
     fn the_transcript_flag_is_only_passed_when_asked_for() {

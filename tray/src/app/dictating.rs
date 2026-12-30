@@ -12,7 +12,8 @@ impl App {
         if self.dictator.is_some() || self.quitting {
             return;
         }
-        let Some(program) = &self.dictate_program else {
+        self.find_programs();
+        let Some(program) = &self.programs.dictate else {
             return;
         };
         self.dictator_generation += 1;
@@ -30,7 +31,7 @@ impl App {
             self.start_dictator();
         }
         let Some(dictator) = &mut self.dictator else {
-            let why = if self.dictate_program.is_none() {
+            let why = if self.programs.dictate.is_none() {
                 format!(
                     "{} was not found. Update vinoWhisper (pip install -U vinowhisper).",
                     session::DICTATE
