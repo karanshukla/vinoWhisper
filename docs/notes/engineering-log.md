@@ -1108,6 +1108,31 @@ Wildcat Lake NPU, OpenVINO 2026.5.1, 12 s windows, INT8 export unless said.
 - Not measured: a live caption session, real dictation with fillers, and WER in any other
   language. The other 10 languages were each read back from two FLEURS clips by eye.
 
+## Cohere's captions wait 0.3 s between decodes, 2026-12-30
+
+Real decodes on the Wildcat Lake NPU, 120 s of *Pride and Prejudice* (365 words), INT8, 12 s
+windows, paced like the caption loop. Measured 2026-12-29. Mean decode was about 0.26 s in
+every run, so the 0.5 s minimum hop, not the decode, was setting the pace.
+
+| Minimum hop | Words sooner than at 0.5 s (mean) | NPU busy | Words not matched | False stops | Missed stops |
+|---|---|---|---|---|---|
+| 0.5 s | | 52% | 21 | 2 | 1 |
+| 0.4 s | 0.14 s | 65% | 21 | 3 | 1 |
+| **0.3 s** | 0.27 s | 86% | 21 | 4 | 0 |
+| None | 0.32 s | 95% | 22 | 11 | 0 |
+
+- **0.3 s, for Cohere only** (`PrebuiltModel.min_hop_s`). Whisper and Canary average
+  0.66 and 0.83 s a decode, so a shorter minimum would rarely apply.
+- Having no minimum gains 0.05 s more and takes false stops from 4 to 11, probably because the
+  three decodes that must agree on a stop (`_STOP_DECODES`) then cover less new audio.
+- Holding stops for four decodes at 0.3 s: 3 false and 3 missed. Not worth it.
+- Checked on 2026-12-30 through the real caption loop and server, with 40 s of the same WAV in
+  place of PipeWire: median hop 0.30 s, mean decode 0.26 s, NPU busy 83%.
+- The cost is power, and less idle NPU for dictation or a summary while captions run.
+- Not measured: battery drain, dictation during captions, or 0.3 s on the CPU or GPU. The CPU's
+  median cycle is 0.34 s, so captions there will decode mostly back to back. One reader, one run each,
+  and the 0.5 s run overlapped some light compiling.
+
 ## Known gotchas
 
 - **NPU static-pipeline requirement, three real bugs found getting there.**
