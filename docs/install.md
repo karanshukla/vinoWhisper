@@ -22,13 +22,13 @@ Use **Check for updates** under Settings → About, or run `vinowhisper-upgrade`
 curl -fsSL https://raw.githubusercontent.com/karanshukla/vinoWhisper/main/scripts/install.sh | bash
 ```
 
-This checks out the latest `vX.Y.Z` release tag (`--ref main` for unreleased code), runs `uv sync --locked`, symlinks CLIs and bash completions into `~/.local/`, and runs `vinowhisper-setup` (`--yes` accepts all prompts; `--dry-run` prints without running). It builds the overlay and settings window with Cargo, or skips them if Cargo is missing or you pass `--no-gui`.
+This checks out the latest `vX.Y.Z` release tag (`--ref main` for unreleased code), runs `uv sync --locked` (keeping the Whisper export tools if they are already installed), symlinks CLIs and bash completions into `~/.local/`, and runs `vinowhisper-setup` (`--yes` accepts all prompts; `--dry-run` prints without running). It builds the overlay and settings window with Cargo, or skips them if Cargo is missing or you pass `--no-gui`.
 
 To clone and run manually:
 
 ```bash
 git clone https://github.com/karanshukla/vinoWhisper && cd vinoWhisper
-uv sync --extra export
+uv sync
 uv run vinowhisper-setup
 ```
 
