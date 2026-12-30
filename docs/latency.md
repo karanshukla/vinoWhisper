@@ -4,7 +4,7 @@ Caption latency comes from decode cycle time and the two-cycle agreement rule th
 
 ## Window size and cycle time
 
-The caption loop is synchronous, so the hop between consecutive windows equals the previous decode time. Because LocalAgreement-2 requires two windows to agree before printing a word, captions trail speech by roughly twice the cycle time.
+The caption loop is synchronous, so the hop between consecutive windows is the previous decode time, or the minimum hop when the decode was quicker. Because LocalAgreement-2 requires two windows to agree before printing a word, captions trail speech by roughly twice the cycle time.
 
 Whisper's encoder always pads input to 30s, while the decoder runs one step per output token, so larger windows emit more tokens and decode slower. The default is 12s:
 
@@ -14,6 +14,7 @@ vinowhisper-caption --window 20     # steadier wording, higher lag
 ```
 
 - Decoding waits until the buffer holds at least `config.MIN_WINDOW_S` (1.5s) to avoid short-window hallucinations. On exit, held pending words are flushed.
+- The minimum hop is 0.5s (`config.MIN_HOP_S`), and 0.3s for Cohere. On the Wildcat Lake NPU that prints Cohere's words 0.27s sooner on average and keeps the NPU busy 86% of the time instead of 52% (2026-12-29).
 - Use `--debug` to inspect per-cycle window, hop, RMS, gain, first-token time, and total cycle time.
 - Use `vinowhisper-replay DIR --sweep` to compare window sizes on your own recordings.
 

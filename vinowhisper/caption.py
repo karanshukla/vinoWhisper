@@ -177,10 +177,10 @@ def _ready_event(health: dict, warnings: list[str], echo: Status | None = None) 
     )
 
 
-def pacing_delay_s(captured_s: float, last_cycle_at_s: float) -> float:
+def pacing_delay_s(captured_s: float, last_cycle_at_s: float, min_hop_s: float) -> float:
     if captured_s < config.MIN_WINDOW_S:
         return config.MIN_WINDOW_S - captured_s
-    return max(0.0, config.MIN_HOP_S - (captured_s - last_cycle_at_s))
+    return max(0.0, min_hop_s - (captured_s - last_cycle_at_s))
 
 
 class AgreedLanguage:
@@ -250,6 +250,7 @@ class _Lane:
     stitcher: Stitcher = field(default_factory=Stitcher)
     silence: _SilenceClock = field(init=False)
     language: AgreedLanguage = field(default_factory=AgreedLanguage)
+    min_hop_s: float = config.MIN_HOP_S
     last_cycle_at_s: float = 0.0
     last_commit_at_s: float = 0.0
     recorder: Recorder | EchoRecorder | None = None
@@ -276,7 +277,7 @@ class _Lane:
         return self.recorder
 
     def delay_s(self) -> float:
-        return pacing_delay_s(self.started().captured_s, self.last_cycle_at_s)
+        return pacing_delay_s(self.started().captured_s, self.last_cycle_at_s, self.min_hop_s)
 
     def backlog_s(self) -> float:
         return self.started().captured_s - self.last_cycle_at_s
@@ -397,8 +398,10 @@ def caption_events(
     health = client.wait_ready()
     warnings = [str(warning) for warning in health.get("warnings", [])]
     lanes = _lanes(source, target, tap, lane_taps, gate, warnings)
+    model = health.get("model", "")
     for lane in lanes:
-        lane.stitcher.hold_stops = config.stops_early(health.get("model", ""))
+        lane.stitcher.hold_stops = config.stops_early(model)
+        lane.min_hop_s = config.min_hop_s(model)
     cancelling = _echo_for_you(lanes, echo_cancel) if source == BOTH else None
     echo_status = echo_lane.initial_status(echo_cancel) if cancelling else None
     yield _ready_event(health, warnings, echo_status)

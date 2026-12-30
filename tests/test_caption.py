@@ -461,16 +461,48 @@ def test_characterization_an_inherited_ignored_sigint_is_undone(monkeypatch):
 
 def test_the_loop_waits_for_the_minimum_window_before_its_first_cycle():
     just_short = config.MIN_WINDOW_S - 0.25
-    assert caption.pacing_delay_s(just_short, 0.0) == pytest.approx(0.25)
-    assert caption.pacing_delay_s(config.MIN_WINDOW_S, 0.0) == 0.0
+    assert caption.pacing_delay_s(just_short, 0.0, 0.5) == pytest.approx(0.25)
+    assert caption.pacing_delay_s(config.MIN_WINDOW_S, 0.0, 0.5) == 0.0
 
 
 def test_a_cycle_closer_than_the_minimum_hop_waits_out_the_rest():
-    last_cycle_at_s = 10.0
-    assert caption.pacing_delay_s(last_cycle_at_s + config.MIN_HOP_S - 0.1, last_cycle_at_s) == (
-        pytest.approx(0.1)
-    )
-    assert caption.pacing_delay_s(last_cycle_at_s + config.MIN_HOP_S, last_cycle_at_s) == 0.0
+    assert caption.pacing_delay_s(10.4, 10.0, 0.5) == pytest.approx(0.1)
+    assert caption.pacing_delay_s(10.5, 10.0, 0.5) == 0.0
+
+
+class _EighthSecondRecorder(_AdvancingRecorder):
+    @property
+    def captured_s(self):
+        return 2.0 + self.checks / 8
+
+    def check_alive(self):
+        self.checks += 1
+        if self.checks > 24:
+            raise KeyboardInterrupt
+
+
+@pytest.mark.parametrize(
+    ("model", "hop_s"),
+    [
+        (config.COHERE_MODEL, 0.375),
+        (config.CANARY_MODEL, 0.5),
+        (config.WHISPER_MODEL, 0.5),
+        ("", 0.5),
+    ],
+)
+def test_only_cohere_is_decoded_more_often_than_every_half_second(monkeypatch, model, hop_s):
+    class Client(_HostileClient):
+        def wait_ready(self):
+            return {"device": "NPU", "model": model}
+
+    monkeypatch.setattr(caption, "Recorder", _EighthSecondRecorder)
+    monkeypatch.setattr(caption, "TranscriptionClient", Client)
+    monkeypatch.setattr(caption.time, "sleep", lambda _s: None)
+    cycles = [
+        e for e in caption.caption_events("output", None, 12.0) if isinstance(e, events.Cycle)
+    ]
+
+    assert {c.hop_s for c in cycles[1:]} == {hop_s}
 
 
 def test_one_window_alone_never_changes_the_agreed_language():

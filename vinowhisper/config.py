@@ -60,6 +60,9 @@ COHERE_MODEL = "cohere-transcribe-2.0-nano"
 DEFAULT_MODEL = WHISPER_MODEL
 
 
+MIN_HOP_S = 0.5
+
+
 # A speech model downloaded ready to run, driven by our own decode loop (conformer.py).
 @dataclass(frozen=True)
 class PrebuiltModel:
@@ -80,6 +83,7 @@ class PrebuiltModel:
     cleans: bool = False
     # Ends most windows in a full stop, sentence over or not.
     stops_early: bool = False
+    min_hop_s: float = MIN_HOP_S
 
     def repo(self, device_kind: str) -> str:
         return self.npu_repo if device_kind.upper() == "NPU" else self.other_repo
@@ -131,6 +135,7 @@ PREBUILT_MODELS = {
             command="vinowhisper-cohere",
             cleans=True,
             stops_early=True,
+            min_hop_s=0.3,
         ),
     )
 }  # fmt: skip
@@ -158,6 +163,11 @@ def cleans(model: str) -> bool:
 def stops_early(model: str) -> bool:
     prebuilt = PREBUILT_MODELS.get(model)
     return prebuilt is not None and prebuilt.stops_early
+
+
+def min_hop_s(model: str) -> float:
+    prebuilt = PREBUILT_MODELS.get(model)
+    return prebuilt.min_hop_s if prebuilt else MIN_HOP_S
 
 
 def check_language(language: str, task: str, model: str = DEFAULT_MODEL) -> None:
@@ -359,8 +369,6 @@ MIN_WINDOW_S = 1.5
 STALL_AFTER_S = 4.0
 
 STALL_WINDOW_S = 6.0
-
-MIN_HOP_S = 0.5
 
 MAX_TOKENS_PER_S = 12.0
 MAX_TOKENS_MARGIN = 16
