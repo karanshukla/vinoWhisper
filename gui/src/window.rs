@@ -17,6 +17,7 @@ use vinowhisper_settings::{
     SpeechModel, Summaries, Task, TextSize, multilingual_installed, vocabulary,
 };
 
+mod appearance_page;
 mod captions_page;
 mod cleanup_page;
 mod controls;
@@ -40,11 +41,12 @@ enum Page {
     Cleanup,
     Sessions,
     General,
+    Appearance,
     About,
 }
 
 impl Page {
-    const ALL: [Page; 8] = [
+    const ALL: [Page; 9] = [
         Page::Shortcuts,
         Page::Captions,
         Page::Speech,
@@ -52,6 +54,7 @@ impl Page {
         Page::Cleanup,
         Page::Sessions,
         Page::General,
+        Page::Appearance,
         Page::About,
     ];
 
@@ -74,13 +77,14 @@ impl Page {
             Page::Cleanup => "Cleanup",
             Page::Sessions => "Sessions",
             Page::General => "General",
+            Page::Appearance => "Appearance",
             Page::About => vino_ui::about::TITLE,
         }
     }
 
     fn max_width(self) -> f32 {
         match self {
-            Page::Shortcuts | Page::About => widgets::CONTENT_MAX,
+            Page::Shortcuts | Page::Appearance | Page::About => widgets::CONTENT_MAX,
             Page::Captions
             | Page::Speech
             | Page::Dictation
@@ -99,6 +103,7 @@ impl Page {
             Page::Cleanup => Icon::Cleanup,
             Page::Sessions => Icon::Sessions,
             Page::General => Icon::Settings,
+            Page::Appearance => Icon::Palette,
             Page::About => Icon::Info,
         }
     }
@@ -556,6 +561,7 @@ impl SettingsWindow {
                         Page::Cleanup => self.cleanup(ui),
                         Page::Sessions => self.sessions(ui),
                         Page::General => saved.settings = self.general(ui),
+                        Page::Appearance => saved.settings = self.appearance(ui),
                         Page::About => vino_ui::about::page_with_updates(ui, &mut self.updater),
                     }
                 });
@@ -593,6 +599,7 @@ pub fn run(app_id: &str, page: Option<&str>) -> ExitCode {
         options,
         Box::new(move |cc| {
             theme::install(&cc.egui_ctx);
+            theme::use_mode(&cc.egui_ctx, theme::ThemeMode::parse(&settings.theme));
             theme::use_system_colours(&cc.egui_ctx, settings.system_colors);
             let mut window = SettingsWindow::new(page);
             window.app_title_bar = app_title_bar;

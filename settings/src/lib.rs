@@ -758,6 +758,8 @@ pub struct Settings {
     pub system_title_bar: bool,
     /// The windows use the desktop's colours instead of vinoWhisper's.
     pub system_colors: bool,
+    /// Light, dark, or follow the desktop (`"system"`, `"light"`, `"dark"`).
+    pub theme: String,
     /// Ask GitHub once a day whether a newer release is out.
     pub update_reminders: bool,
     /// Install it too, when nothing is being captioned or dictated.
@@ -782,6 +784,7 @@ impl Default for Settings {
             typing_idle_minutes: DEFAULT_TYPING_IDLE_MINUTES,
             system_title_bar: false,
             system_colors: false,
+            theme: "system".to_owned(),
             update_reminders: false,
             auto_update: false,
         }
@@ -936,6 +939,7 @@ mod tests {
             typing_idle_minutes: 0,
             system_title_bar: true,
             system_colors: true,
+            theme: "dark".into(),
             update_reminders: true,
             auto_update: true,
         };
@@ -1071,6 +1075,7 @@ mod tests {
         assert_eq!(settings.hide_after_silence_s, DEFAULT_HIDE_AFTER_SILENCE_S);
         assert!(!settings.save_transcripts);
         assert_eq!(settings.open_in, OpenIn::WordProcessor);
+        assert_eq!(settings.theme, "system");
     }
 
     #[test]

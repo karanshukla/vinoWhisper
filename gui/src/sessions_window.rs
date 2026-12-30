@@ -350,6 +350,7 @@ impl vino_ui::eframe::App for SessionsWindow {
         let regained = focused && !self.focused;
         if regained {
             let settings = Settings::load();
+            theme::use_mode(ctx, theme::ThemeMode::parse(&settings.theme));
             theme::use_system_colours(ctx, settings.system_colors);
             theme::follow_desktop(ctx);
             self.kde_header = theme::kde_header();
@@ -402,6 +403,7 @@ pub fn run(app_id: &str, open: Option<&str>) -> ExitCode {
         Box::new(|cc| {
             theme::install(&cc.egui_ctx);
             let settings = Settings::load();
+            theme::use_mode(&cc.egui_ctx, theme::ThemeMode::parse(&settings.theme));
             theme::use_system_colours(&cc.egui_ctx, settings.system_colors);
             let mut window = SessionsWindow::with(settings.save_transcripts);
             window.speaker = speak::find_on_path("vinospeak");

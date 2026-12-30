@@ -176,15 +176,32 @@ fn the_captions_page_names_every_control_after_its_label() {
 }
 
 #[test]
-fn the_window_and_tray_settings_are_on_the_general_page() {
+fn the_tray_and_update_settings_are_on_the_general_page() {
     for width in [WIDE, NARROW] {
         let mut harness = harness(Page::General, width);
         harness.run();
-        for title in ["Tray", "Window"] {
+        for title in ["Tray", "Updates"] {
             harness.get_by_role_and_label(Role::Heading, title);
         }
         harness.get_by_role_and_label(Role::SpinButton, "Hide tray icon when idle");
+    }
+}
+
+#[test]
+fn the_appearance_page_switches_theme_mode_and_marks_settings_to_save() {
+    for width in [WIDE, NARROW] {
+        let mut harness = harness(Page::Appearance, width);
+        harness.run();
+        harness.get_by_role_and_label(Role::RadioGroup, "Theme");
         harness.get_by_role_and_label(Role::Switch, "System title bar");
+        let system = harness.get_by_role_and_label(Role::RadioButton, "System");
+        assert_eq!(system.accesskit_node().toggled(), Some(Toggled::True));
+        harness
+            .get_by_role_and_label(Role::RadioButton, "Dark")
+            .click();
+        harness.run();
+        assert_eq!(harness.state().window.settings.theme, "dark");
+        assert!(harness.state().saved.settings);
     }
 }
 
@@ -1139,7 +1156,7 @@ fn a_full_screen_window_puts_a_page_s_groups_in_two_columns() {
         (Page::Dictation, "Behaviour", "Vocabulary"),
         (Page::Cleanup, "Dictation cleanup", "SmolLM3-3B"),
         (Page::Sessions, "Summaries", "Saved sessions"),
-        (Page::General, "Tray", "Window"),
+        (Page::General, "Tray", "Updates"),
     ] {
         let mut harness = harness(page, 1440.0);
         harness.run();
@@ -1211,7 +1228,7 @@ fn doubled_text_size_folds_the_sidebar_and_keeps_every_control() {
 
 #[test]
 fn the_system_title_bar_switch_starts_off_and_takes_the_app_s_buttons_away() {
-    let mut harness = harness(Page::General, WIDE);
+    let mut harness = harness(Page::Appearance, WIDE);
     harness.state_mut().window.app_title_bar = true;
     harness.run();
     let switch = harness.get_by_role_and_label(Role::Switch, "System title bar");
