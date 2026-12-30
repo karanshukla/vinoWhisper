@@ -58,6 +58,7 @@ vinowhisper-setup = "vinowhisper.wizard:main"
 vinowhisper-cleanup = "vinowhisper.cleanup:main"
 vinowhisper-session = "vinowhisper.session:main"
 vinowhisper-canary = "vinowhisper.canary:main"
+vinowhisper-cohere = "vinowhisper.cohere:main"
 vinowhisper-whisper = "vinowhisper.whisper_model:main"
 vinowhisper-transcribe = "vinowhisper.transcribe:main"
 vinowhisper-flatpak-update = "vinowhisper.flatpak_update:main"
@@ -77,7 +78,7 @@ vinoecho = "echo/src/vinoecho"
 
 # Dropping either from the wheel fails quietly (docs/development.md)
 [tool.setuptools.package-data]
-vinowhisper = ["export_checks.json", "model_sources.json", "tray_release.json", "gui_release.json", "ovfetch_release.json", "cleanup_model.json", "canary_model.json", "vad_model.json", "speaker_models.json", "echo_model.json"]
+vinowhisper = ["export_checks.json", "model_sources.json", "tray_release.json", "gui_release.json", "ovfetch_release.json", "cleanup_model.json", "canary_model.json", "cohere_model.json", "vad_model.json", "speaker_models.json", "echo_model.json"]
 vinoecho = ["weights/*.npz"]
 
 # ── uv ────────────────────────────────────────────────────────────────────────

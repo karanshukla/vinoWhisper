@@ -14,7 +14,7 @@ vinoWhisper captions whatever your computer is playing, and types what you say i
 - Floats the captions over other windows, fullscreen video included, or prints them in a terminal.
 - Types for you: hold `Meta+H`, talk, let go. An optional local LLM removes the filler words.
 - Transcribes audio and video files, and saves sessions you can summarise and export.
-- Understands French, German and Spanish too, and can translate them to English. [Canary 1B v2](https://docs.vinowhisper.com/models/#other-languages) adds more European languages.
+- Understands French, German and Spanish too, and can translate them to English. [Canary 1B v2](https://docs.vinowhisper.com/models/#other-languages) adds more European languages, and [Cohere Transcribe 2 Nano](https://docs.vinowhisper.com/models/) captions faster.
 
 ## Install
 

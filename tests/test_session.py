@@ -389,7 +389,7 @@ def test_a_canary_session_is_attested_as_canary(tmp_path):
     writer.event(events.Stopped(flushed=[]))
 
     entry = bundle.read(writer.path).attestation["files"][bundle.TRANSCRIPT]
-    assert entry["model"] == config.CANARY_MODEL_ID
+    assert entry["model"] == "nvidia/canary-1b-v2"
 
 
 def test_a_named_file_target_is_never_bundled(tmp_path):

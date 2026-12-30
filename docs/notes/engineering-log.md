@@ -1076,6 +1076,38 @@ Measured on the Wildcat Lake NPU, whisper-small, translate, auto language, OpenV
   after a loop would be lost.
 - Not known: whether loops caused the 2.2s lag that prompted this. That session's decodes were not recorded.
 
+## Cohere Transcribe 2 Nano as a third model, 2026-12-29
+
+Wildcat Lake NPU, OpenVINO 2026.5.1, 12 s windows, INT8 export unless said.
+
+| Window | Cohere INT8 | Cohere fp16 | Canary | Whisper small.en |
+|---|---|---|---|---|
+| Human, 60 s in | 0.27 s | 0.35 s | 0.61 s | 0.68 s |
+| Human, 150 s in | 0.26 s | 0.32 s | 0.63 s | 1.46 s |
+| Fast synthetic speech | 0.38 s | 0.42 s | 0.89 s | 1.60 s |
+
+- **Stitched WER is a tie with Whisper.** 276 s of *Pride and Prejudice*, 850 words:
+  Whisper 4.8%, Cohere 5.2%, Canary 5.8%. Mean decode 0.66, 0.29 and 0.83 s. One reader,
+  and the Whisper and Canary decodes are from 2026-11-06, replayed.
+- **It ends windows in a full stop.** At a 0.5 s hop two decodes agree on the last word and
+  its stop, and it printed 21 false sentence endings where Whisper printed 5. Holding a
+  sentence-ending last word until the third decode: 7, with the same words and the same
+  longest gap (2.0 s). Four decodes gave 5 but missed more real endings. It is on for Cohere
+  only (`config.stops_early`); Whisper went from 5 to 3, not worth a cycle of delay.
+- **Clean mode does half of cleanup's job.** Ten sentences spoken by vinoSpeak: "um", "uh",
+  "you know" and "I, I want to, to go" were cleaned up, and "I know you know that" was kept.
+  "Three, no wait, four" and "scratch that" came through untouched, as did "that that". So
+  the Cleanup switch turns it on, and SmolLM3 still handles spoken edits when downloaded.
+- **GPU at the default precision fails** on the encoder's last `Concat`
+  (`_long` is different from `_ulong` in oneDNN's `reusable_simple_concat`). f32 works. INT8
+  runs on the CPU, where Canary's doesn't, so there is one export for every device.
+- **The iGPU is slower than the CPU here**, through the real server on 14 s of the same
+  reading: median cycle 0.25 s on the NPU, 0.34 s on the CPU, 1.09 s on the Xe3 at f32. Auto
+  still tries the GPU before the CPU, as for every model.
+- **The 2.1B Transcribe 2 was not tried.** Nano was picked for speed.
+- Not measured: a live caption session, real dictation with fillers, and WER in any other
+  language. The other 10 languages were each read back from two FLEURS clips by eye.
+
 ## Known gotchas
 
 - **NPU static-pipeline requirement, three real bugs found getting there.**

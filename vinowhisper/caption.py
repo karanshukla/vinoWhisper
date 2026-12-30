@@ -397,6 +397,8 @@ def caption_events(
     health = client.wait_ready()
     warnings = [str(warning) for warning in health.get("warnings", [])]
     lanes = _lanes(source, target, tap, lane_taps, gate, warnings)
+    for lane in lanes:
+        lane.stitcher.hold_stops = config.stops_early(health.get("model", ""))
     cancelling = _echo_for_you(lanes, echo_cancel) if source == BOTH else None
     echo_status = echo_lane.initial_status(echo_cancel) if cancelling else None
     yield _ready_event(health, warnings, echo_status)

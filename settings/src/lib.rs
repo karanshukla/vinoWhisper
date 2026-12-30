@@ -120,6 +120,8 @@ pub enum Language {
     Sv,
     Ru,
     Uk,
+    Ko,
+    Vi,
 }
 
 impl Language {
@@ -132,7 +134,7 @@ impl Language {
     ];
 
     // config.languages("canary-1b-v2") (pinned by
-    // `tests::every_whisper_language_is_also_a_canary_language`)
+    // `tests::every_whisper_language_is_offered_by_every_model`)
     pub const CANARY: [Language; 26] = [
         Language::En,
         Language::Bg,
@@ -161,6 +163,23 @@ impl Language {
         Language::Uk,
         Language::Auto,
     ];
+
+    // config.languages("cohere-transcribe-2.0-nano") (pinned by
+    // `tests::every_whisper_language_is_offered_by_every_model`)
+    pub const COHERE: [Language; 12] = [
+        Language::En,
+        Language::Nl,
+        Language::Fr,
+        Language::De,
+        Language::El,
+        Language::It,
+        Language::Ko,
+        Language::Pl,
+        Language::Pt,
+        Language::Es,
+        Language::Vi,
+        Language::Auto,
+    ];
 }
 
 /// The speech model the server loads (config.MODELS), picked in the settings window.
@@ -171,15 +190,47 @@ pub enum SpeechModel {
     Whisper,
     #[serde(rename = "canary-1b-v2")]
     Canary,
+    #[serde(rename = "cohere-transcribe-2.0-nano")]
+    Cohere,
 }
 
 impl SpeechModel {
-    pub const ALL: [SpeechModel; 2] = [SpeechModel::Whisper, SpeechModel::Canary];
+    pub const ALL: [SpeechModel; 3] = [
+        SpeechModel::Whisper,
+        SpeechModel::Canary,
+        SpeechModel::Cohere,
+    ];
+
+    /// Downloaded ready to run; vinowhisper-setup exports Whisper instead.
+    pub const PREBUILT: [SpeechModel; 2] = [SpeechModel::Canary, SpeechModel::Cohere];
+
+    pub fn translates(self) -> bool {
+        self != SpeechModel::Cohere
+    }
+
+    /// Leaves fillers out as it decodes, without the cleanup model.
+    pub fn cleans(self) -> bool {
+        self == SpeechModel::Cohere
+    }
+
+    pub fn detects_language(self) -> bool {
+        self != SpeechModel::Canary
+    }
+
+    /// The command that takes `model status|fetch|delete`.
+    pub fn program(self) -> &'static str {
+        match self {
+            SpeechModel::Whisper => "vinowhisper-whisper",
+            SpeechModel::Canary => "vinowhisper-canary",
+            SpeechModel::Cohere => "vinowhisper-cohere",
+        }
+    }
 
     pub fn languages(self) -> &'static [Language] {
         match self {
             SpeechModel::Whisper => &Language::WHISPER,
             SpeechModel::Canary => &Language::CANARY,
+            SpeechModel::Cohere => &Language::COHERE,
         }
     }
 
@@ -188,6 +239,7 @@ impl SpeechModel {
         match self {
             SpeechModel::Whisper => &["whisper-small.en-ov", "whisper-small.en-ov-stateful"],
             SpeechModel::Canary => &["canary-1b-v2-ov", "canary-1b-v2-ov-fp16"],
+            SpeechModel::Cohere => &["cohere-transcribe-2.0-nano-ov"],
         }
     }
 
@@ -271,21 +323,21 @@ impl Speech {
         self.normalised() == self
     }
 
-    /// The pair the server would accept: English never translates, an unknown language is English.
+    /// The pair the server would accept: English never translates, nor does a model
+    /// that cannot, and an unknown language is English.
     pub fn normalised(mut self) -> Speech {
         if !self.model.languages().contains(&self.language) || self.auto_cannot_transcribe() {
             self.language = Language::En;
         }
-        if self.language == Language::En {
+        if self.language == Language::En || !self.model.translates() {
             self.task = Task::Transcribe;
         }
         self
     }
 
-    // Canary has no language detection to transcribe with (pinned by
-    // `tests::canary_keeps_auto_only_to_translate`).
+    // (pinned by `tests::canary_keeps_auto_only_to_translate`)
     fn auto_cannot_transcribe(self) -> bool {
-        self.model == SpeechModel::Canary
+        !self.model.detects_language()
             && self.language == Language::Auto
             && self.task == Task::Transcribe
     }
@@ -1210,10 +1262,34 @@ mod tests {
     }
 
     #[test]
-    fn every_whisper_language_is_also_a_canary_language() {
-        for language in Language::WHISPER {
-            assert!(Language::CANARY.contains(&language), "{language:?}");
+    fn every_whisper_language_is_offered_by_every_model() {
+        for model in SpeechModel::ALL {
+            for language in Language::WHISPER {
+                assert!(
+                    model.languages().contains(&language),
+                    "{model:?} {language:?}"
+                );
+            }
         }
+    }
+
+    #[test]
+    fn cohere_detects_the_language_and_never_translates() {
+        let speech = Speech {
+            language: Language::Auto,
+            task: Task::Translate,
+            model: SpeechModel::Cohere,
+        };
+        let kept = speech.normalised();
+        assert_eq!(
+            (kept.language, kept.task),
+            (Language::Auto, Task::Transcribe)
+        );
+        let path = scratch("speech-cohere");
+        kept.save_to(&path).unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.contains(r#""cohere-transcribe-2.0-nano""#), "{text}");
+        assert_eq!(Speech::load_from(&path), kept);
     }
 
     #[test]

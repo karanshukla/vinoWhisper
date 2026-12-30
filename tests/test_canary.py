@@ -8,25 +8,26 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from vinowhisper import canary, config, doctor
+from vinowhisper import canary, config, conformer, doctor, prebuilt
 from vinowhisper.stitch import Stitcher, compression_ratio
 
 FIXTURES = Path(__file__).parent / "fixtures"
+CANARY = config.PREBUILT_MODELS[config.CANARY_MODEL]
 
 
 def test_features_match_transformers_parakeet_extractor():
     """canary_features.npz: 0.5 s of two sines and LCG noise, run through
     transformers 5.22.2's ParakeetFeatureExtractor (torch) on 2026-11-06."""
     fixture = np.load(FIXTURES / "canary_features.npz")
-    feats, mask = canary.features(fixture["audio"])
+    feats, mask = conformer.features(fixture["audio"])
     want = fixture["features"]
-    assert feats.shape == (1, canary.FRAMES, canary.N_MELS)
-    assert int(mask.sum()) == len(want) == fixture["audio"].size // canary.HOP
+    assert feats.shape == (1, conformer.FRAMES, conformer.N_MELS)
+    assert int(mask.sum()) == len(want) == fixture["audio"].size // conformer.HOP
     np.testing.assert_allclose(feats[0, : len(want)], want, atol=1e-3)
 
 
 def test_padding_frames_are_zero_and_masked_out():
-    feats, mask = canary.features(np.load(FIXTURES / "canary_features.npz")["audio"])
+    feats, mask = conformer.features(np.load(FIXTURES / "canary_features.npz")["audio"])
     real = int(mask.sum())
     assert not feats[0, real:].any()
     assert not mask[0, real:].any()
@@ -35,11 +36,11 @@ def test_padding_frames_are_zero_and_masked_out():
 def test_a_full_window_fills_all_but_the_last_frame():
     """The extractor counts len // hop real frames, one short of the 1 + len // hop it
     computes; the encoder must be told, or its output moves by up to 2.5."""
-    _, mask = canary.features(np.zeros(int(canary.WINDOW_S * 16000), np.float32) + 0.01)
-    assert int(mask.sum()) == canary.FRAMES - 1
+    _, mask = conformer.features(np.zeros(int(conformer.WINDOW_S * 16000), np.float32) + 0.01)
+    assert int(mask.sum()) == conformer.FRAMES - 1
 
 
-def _tokenizer(tmp_path: Path) -> canary.Detokenizer:
+def _tokenizer(tmp_path: Path) -> conformer.Detokenizer:
     pieces = ["<unk>", "▁Hello", ",", "▁caf", "<0xC3>", "<0xA9>", "▁world"]
     added = [
         {"id": 10, "content": "<|en|>", "special": True},
@@ -51,7 +52,7 @@ def _tokenizer(tmp_path: Path) -> canary.Detokenizer:
             {"model": {"vocab": {p: i for i, p in enumerate(pieces)}}, "added_tokens": added}
         )
     )
-    return canary.Detokenizer(path)
+    return conformer.Detokenizer(path)
 
 
 def test_decoding_joins_word_pieces_and_skips_special_tokens(tmp_path):
@@ -71,7 +72,7 @@ def test_auto_translate_names_a_fixed_non_english_source(tmp_path):
     vocab = {p: i for i, p in enumerate(pieces)}
     (tmp_path / "tokenizer.json").write_text(json.dumps({"model": {"vocab": vocab}}))
     t = canary.CanaryTranscriber(language="auto", task="translate")
-    t._tok = canary.Detokenizer(tmp_path / "tokenizer.json")
+    t._tok = conformer.Detokenizer(tmp_path / "tokenizer.json")
     assert t.prompt()[3:5] == [vocab[f"<|{config.CANARY_AUTO_SOURCE}|>"], vocab["<|en|>"]]
     assert config.CANARY_AUTO_SOURCE != "en"
 
@@ -82,25 +83,25 @@ def test_the_prompt_names_source_and_target(tmp_path):
     (tmp_path / "tokenizer.json").write_text(json.dumps({"model": {"vocab": vocab}}))
     for task, target in (("transcribe", "<|fr|>"), ("translate", "<|en|>")):
         t = canary.CanaryTranscriber(language="fr", task=task)
-        t._tok = canary.Detokenizer(tmp_path / "tokenizer.json")
+        t._tok = conformer.Detokenizer(tmp_path / "tokenizer.json")
         prompt = t.prompt()
         assert len(prompt) == 9
         assert prompt[3:5] == [vocab["<|fr|>"], vocab[target]]
 
 
 def test_long_audio_is_cut_into_encoder_windows_at_a_quiet_point():
-    rate = canary.SAMPLE_RATE_HZ
+    rate = conformer.SAMPLE_RATE_HZ
     audio = np.full(25 * rate, 0.2, np.float32)
     audio[int(10.5 * rate) : int(10.6 * rate)] = 0.0
-    pieces = canary.chunks(audio)
+    pieces = conformer.chunks(audio)
     assert sum(p.size for p in pieces) == audio.size
-    assert all(p.size <= canary.WINDOW_S * rate for p in pieces)
+    assert all(p.size <= conformer.WINDOW_S * rate for p in pieces)
     assert abs(pieces[0].size - int(10.55 * rate)) <= rate // 10
 
 
 def test_a_window_that_fits_is_left_whole():
-    audio = np.ones(int(canary.WINDOW_S * canary.SAMPLE_RATE_HZ), np.float32)
-    assert [p.size for p in canary.chunks(audio)] == [audio.size]
+    audio = np.ones(int(conformer.WINDOW_S * conformer.SAMPLE_RATE_HZ), np.float32)
+    assert [p.size for p in conformer.chunks(audio)] == [audio.size]
 
 
 def test_canary_takes_its_own_languages_and_auto_only_to_translate():
@@ -110,14 +111,14 @@ def test_canary_takes_its_own_languages_and_auto_only_to_translate():
         config.check_language("auto", "transcribe", config.CANARY_MODEL)
     with pytest.raises(ValueError):
         config.check_language("it", "transcribe", config.WHISPER_MODEL)
-    assert set(config.LANGUAGES) <= set(config.CANARY_LANGUAGES)
+    assert set(config.LANGUAGES) <= set(CANARY.languages)
 
 
 def test_canary_has_its_own_export_per_device_class():
     npu = config.model_dir("NPU", model=config.CANARY_MODEL)
     cpu = config.model_dir("CPU", model=config.CANARY_MODEL)
-    assert npu == config.CANARY_MODEL_DIR
-    assert cpu == config.model_dir("GPU", model=config.CANARY_MODEL) == config.CANARY_FP16_MODEL_DIR
+    assert npu == CANARY.directory("NPU")
+    assert cpu == config.model_dir("GPU", model=config.CANARY_MODEL) == CANARY.directory("CPU")
     assert npu != cpu
     assert config.MODEL_DIR not in (npu, cpu)
 
@@ -181,7 +182,7 @@ def test_the_doctor_fails_a_selected_canary_with_no_export(monkeypatch, tmp_path
     path = tmp_path / "language.json"
     config.save_language("en", "transcribe", path, model=config.CANARY_MODEL)
     monkeypatch.setattr(config, "LANGUAGE_FILE", path)
-    monkeypatch.setattr(config, "CANARY_MODEL_DIR", tmp_path / "missing")
+    monkeypatch.setattr(config, "MODEL_ROOT", tmp_path / "missing")
     monkeypatch.setattr(doctor.devices, "available", lambda: [])
     monkeypatch.setattr(doctor.devices, "select", lambda *a, **k: type("S", (), {"kind": "NPU"})())
     [result] = doctor._speech_model()
@@ -223,23 +224,23 @@ def test_ordinary_speech_is_nowhere_near_the_loop_ratio():
 
 
 def test_the_pins_name_both_published_exports():
-    raw = json.loads(canary.PINS_PATH.read_text())["models"]
-    assert set(raw) == {canary.NPU_REPO, canary.FP16_REPO}
+    raw = json.loads(prebuilt.pins_path(CANARY.name).read_text())["models"]
+    assert set(raw) == {CANARY.npu_repo, CANARY.other_repo}
     for entry in raw.values():
         assert entry["base"].startswith("nvidia/canary-1b-v2@")
-        assert set(entry["files"]) == set(canary._EXPORT_FILES)
+        assert set(entry["files"]) == set(prebuilt.EXPORT_FILES)
         assert len(entry["revision"]) == 40
 
 
-def _point_at(monkeypatch, tmp_path, repo=canary.NPU_REPO):
+def _point_at(monkeypatch, tmp_path, repo=CANARY.npu_repo):
     directory = tmp_path / "canary-1b-v2-ov"
-    monkeypatch.setattr(canary, "_target", lambda kind=None: (repo, directory))
+    monkeypatch.setattr(prebuilt, "target", lambda model, kind=None: (repo, directory))
     return directory
 
 
 def test_status_before_any_download_offers_it(monkeypatch, tmp_path):
     _point_at(monkeypatch, tmp_path)
-    status = canary.model_status()
+    status = prebuilt.status(CANARY.name)
     assert (status["present"], status["verified"], status["bytes"]) == (False, False, 0)
     assert status["download_bytes"] > 900_000_000
     assert status["label"] == "Canary 1B v2"
@@ -248,9 +249,9 @@ def test_status_before_any_download_offers_it(monkeypatch, tmp_path):
 def test_a_local_export_counts_as_present_but_not_verified(monkeypatch, tmp_path):
     directory = _point_at(monkeypatch, tmp_path)
     directory.mkdir()
-    for name in canary._EXPORT_FILES:
+    for name in prebuilt.EXPORT_FILES:
         (directory / name).write_bytes(b"x" * 10)
-    status = canary.model_status()
+    status = prebuilt.status(CANARY.name)
     assert (status["present"], status["verified"], status["bytes"]) == (True, False, 50)
 
 
@@ -260,9 +261,9 @@ def test_fetch_downloads_the_pinned_files_and_marks_them(monkeypatch, tmp_path):
     from vinowhisper import llm
     from vinowhisper import source as model_source
 
-    blobs = {name: name.encode() * 3 for name in canary._EXPORT_FILES}
+    blobs = {name: name.encode() * 3 for name in prebuilt.EXPORT_FILES}
     pin = model_source.Source(
-        model_id=canary.NPU_REPO,
+        model_id=CANARY.npu_repo,
         revision="r" * 40,
         sha256={n: hashlib.sha256(b).hexdigest() for n, b in blobs.items()},
         sizes={n: len(b) for n, b in blobs.items()},
@@ -292,21 +293,20 @@ def test_fetch_downloads_the_pinned_files_and_marks_them(monkeypatch, tmp_path):
     monkeypatch.setattr(model_source.requests, "Session", Session)
     directory = _point_at(monkeypatch, tmp_path)
     seen = []
-    canary.model_fetch(lambda done, total: seen.append((done, total)))
+    prebuilt.fetch(CANARY.name, lambda done, total: seen.append((done, total)))
     assert seen[-1] == (sum(pin.sizes.values()),) * 2
-    status = canary.model_status()
+    status = prebuilt.status(CANARY.name)
     assert (status["present"], status["verified"]) == (True, True)
-    assert {p.name for p in directory.iterdir()} >= set(canary._EXPORT_FILES)
+    assert {p.name for p in directory.iterdir()} >= set(prebuilt.EXPORT_FILES)
 
 
 def test_delete_removes_both_exports(monkeypatch, tmp_path):
-    npu, cpu = tmp_path / "npu", tmp_path / "cpu"
+    monkeypatch.setattr(config, "MODEL_ROOT", tmp_path)
+    npu, cpu = CANARY.directory("NPU"), CANARY.directory("CPU")
     for d in (npu, cpu):
         d.mkdir()
         (d / "encoder.xml").write_text("x")
-    monkeypatch.setattr(config, "CANARY_MODEL_DIR", npu)
-    monkeypatch.setattr(config, "CANARY_FP16_MODEL_DIR", cpu)
-    canary.model_delete()
+    prebuilt.delete(CANARY.name)
     assert not npu.exists() and not cpu.exists()
 
 
@@ -324,16 +324,16 @@ def test_setup_checks_the_canary_export_not_whispers(monkeypatch, tmp_path):
     w = _wizard(monkeypatch, tmp_path, dry_run=True)
     seen = []
     monkeypatch.setattr(
-        canary,
-        "model_status",
-        lambda kind=None: (
+        prebuilt,
+        "status",
+        lambda model, kind=None: (
             seen.append(kind)
             or {
                 "dir": "/m/canary-1b-v2-ov",
                 "verified": True,
                 "present": True,
                 "download_bytes": 1,
-                "repo": canary.NPU_REPO,
+                "repo": CANARY.npu_repo,
                 "revision": "r" * 40,
             }
         ),
@@ -346,20 +346,20 @@ def test_setup_checks_the_canary_export_not_whispers(monkeypatch, tmp_path):
 def test_setup_offers_the_canary_download_and_fetches_on_yes(monkeypatch, tmp_path):
     w = _wizard(monkeypatch, tmp_path, assume_yes=True)
     monkeypatch.setattr(
-        canary,
-        "model_status",
-        lambda kind=None: {
+        prebuilt,
+        "status",
+        lambda model, kind=None: {
             "dir": "/m/canary-1b-v2-ov",
             "verified": False,
             "present": False,
             "download_bytes": 972_131_242,
-            "repo": canary.NPU_REPO,
+            "repo": CANARY.npu_repo,
             "revision": "r" * 40,
         },
     )
     fetched = []
     monkeypatch.setattr(
-        canary, "model_fetch", lambda progress, kind=None: fetched.append(kind) or progress(1, 1)
+        prebuilt, "fetch", lambda model, progress, kind=None: fetched.append(kind) or progress(1, 1)
     )
     outcome = w.check_model()
     assert outcome.ok is True and "downloaded" in outcome.summary
@@ -369,18 +369,18 @@ def test_setup_offers_the_canary_download_and_fetches_on_yes(monkeypatch, tmp_pa
 def test_a_dry_run_never_downloads_canary(monkeypatch, tmp_path):
     w = _wizard(monkeypatch, tmp_path, dry_run=True)
     monkeypatch.setattr(
-        canary,
-        "model_status",
-        lambda kind=None: {
+        prebuilt,
+        "status",
+        lambda model, kind=None: {
             "dir": "/m",
             "verified": False,
             "present": False,
             "download_bytes": 1,
-            "repo": canary.NPU_REPO,
+            "repo": CANARY.npu_repo,
             "revision": "r" * 40,
         },
     )
-    monkeypatch.setattr(canary, "model_fetch", lambda *a, **k: pytest.fail("downloaded"))
+    monkeypatch.setattr(prebuilt, "fetch", lambda *a, **k: pytest.fail("downloaded"))
     assert w.check_model().ok is None
 
 

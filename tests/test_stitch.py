@@ -557,3 +557,22 @@ def test_cutting_a_loop_short_leaves_the_same_captions():
     cut, full = Stitcher(), Stitcher()
     for decodes in (1, 2):
         assert cut.push(said + "do things " * 8) == full.push(said + "do things " * 40), decodes
+
+
+def test_a_full_stop_at_the_window_edge_waits_for_a_third_decode():
+    """Cohere Transcribe ends most windows in a full stop. Two half-second cycles can end on
+    the same word, and the stop would be printed mid-sentence for good."""
+    stitcher = Stitcher(hold_stops=True)
+    stitcher.push("this must be.")
+    assert stitcher.push("this must be.") == ["this", "must"]
+    assert stitcher.push("this must be in want") == ["be"]
+
+    paused = Stitcher(hold_stops=True)
+    said = [paused.push("this is it.") for _ in range(3)]
+    assert said == [[], ["this", "is"], ["it."]]
+
+
+def test_a_full_stop_is_only_held_when_asked():
+    stitcher = Stitcher()
+    stitcher.push("this must be.")
+    assert stitcher.push("this must be.") == ["this", "must", "be."]

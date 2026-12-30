@@ -172,7 +172,7 @@ curl -fsSL https://github.com/karanshukla/vinoWhisper/releases/latest/download/i
 
 This stops the server and tray, removes desktop entries/icons, uninstalls the package and `~/.local/bin` links, and deletes models and caches (and the managed clone at `~/.local/share/vinowhisper/src` if clean). Saved sessions (`~/.local/share/vinowhisper/transcripts`), config (`~/.config/vinowhisper`), state (`~/.local/state/vinowhisper`), exported documents, `uv`, `ovfetch`, `~/.local/lib/ovfetch-npu`, and `~/.cache/ze_intel_npu_cache` are preserved.
 
-To delete individual models without uninstalling, use Settings → Speech / Cleanup, or run `vinowhisper-whisper model delete`, `vinowhisper-canary model delete`, or `vinowhisper-cleanup model delete`.
+To delete individual models without uninstalling, use Settings → Speech / Cleanup, or run `vinowhisper-whisper model delete`, `vinowhisper-canary model delete`, `vinowhisper-cohere model delete`, or `vinowhisper-cleanup model delete`.
 
 ## Pinning the terminal on top
 

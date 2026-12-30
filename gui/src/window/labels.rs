@@ -66,6 +66,8 @@ pub(super) fn language_label(language: Language) -> &'static str {
         Language::Sv => "Swedish",
         Language::Ru => "Russian",
         Language::Uk => "Ukrainian",
+        Language::Ko => "Korean",
+        Language::Vi => "Vietnamese",
     }
 }
 
@@ -73,12 +75,38 @@ pub(super) fn model_label(model: SpeechModel) -> &'static str {
     match model {
         SpeechModel::Whisper => "Whisper small",
         SpeechModel::Canary => "Canary 1B v2",
+        SpeechModel::Cohere => "Cohere Transcribe 2 Nano",
     }
 }
 
-pub(super) fn model_switch_note(wanted: Speech) -> String {
+pub(super) fn short_name(model: SpeechModel) -> &'static str {
+    match model {
+        SpeechModel::Whisper => "Whisper",
+        SpeechModel::Canary => "Canary",
+        SpeechModel::Cohere => "Cohere Transcribe",
+    }
+}
+
+pub(super) fn publisher(model: SpeechModel) -> &'static str {
+    match model {
+        SpeechModel::Whisper => "OpenAI · MIT",
+        SpeechModel::Canary => "NVIDIA · CC-BY-4.0",
+        SpeechModel::Cohere => "Cohere · Apache 2.0",
+    }
+}
+
+// (pinned by `window::tests::a_switch_to_a_model_that_cannot_translate_says_so`)
+pub(super) fn model_switch_note(wanted: Speech, got: Speech) -> Option<String> {
+    if got.language == wanted.language {
+        return (got.task != wanted.task).then(|| {
+            format!(
+                "{} can't translate, so Translate to English was turned off.",
+                model_label(wanted.model)
+            )
+        });
+    }
     let from = language_label(wanted.language);
-    match (wanted.model, wanted.language) {
+    Some(match (wanted.model, wanted.language) {
         (SpeechModel::Canary, Language::Auto) => {
             "Reset language to English. With Canary, auto-detect always translates to English."
                 .to_owned()
@@ -87,7 +115,7 @@ pub(super) fn model_switch_note(wanted: Speech) -> String {
             "{} doesn't support {from}, so language was reset to English.",
             model_label(model)
         ),
-    }
+    })
 }
 
 pub(super) fn model_help(model: SpeechModel, installed: bool) -> &'static str {
@@ -96,6 +124,10 @@ pub(super) fn model_help(model: SpeechModel, installed: bool) -> &'static str {
         (SpeechModel::Whisper, true) => "5 languages, English translation. Best for English.",
         (SpeechModel::Canary, true) => "25 European languages, translates to English.",
         (SpeechModel::Canary, false) => "Not downloaded. Download it below to use Canary.",
+        (SpeechModel::Cohere, true) => "11 languages, no translation. Fastest on the NPU.",
+        (SpeechModel::Cohere, false) => {
+            "Not downloaded. Download it below to use Cohere Transcribe."
+        }
     }
 }
 

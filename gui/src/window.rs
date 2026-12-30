@@ -104,6 +104,36 @@ impl Page {
     }
 }
 
+struct Prebuilt {
+    model: SpeechModel,
+    state: Arc<Mutex<ModelState>>,
+    confirm_delete: bool,
+    // (pinned by `tests::a_canary_delete_switches_to_whisper_once_the_status_says_it_is_gone`,
+    // `tests::a_canary_delete_that_failed_leaves_canary_the_speech_model`)
+    delete_pending: bool,
+    // What the disk said at startup, until the status arrives.
+    installed: bool,
+}
+
+impl Prebuilt {
+    fn new(model: SpeechModel) -> Self {
+        Prebuilt {
+            model,
+            state: Arc::new(Mutex::new(ModelState::default())),
+            confirm_delete: false,
+            delete_pending: false,
+            installed: false,
+        }
+    }
+
+    fn present(&self) -> bool {
+        match &crate::lock(&self.state).status {
+            Some(Ok(status)) => status.present,
+            _ => self.installed,
+        }
+    }
+}
+
 struct SettingsWindow {
     page: Page,
     settings: Settings,
@@ -114,19 +144,14 @@ struct SettingsWindow {
     cleanup_dirty: bool,
     model: Arc<Mutex<ModelState>>,
     confirm_delete: bool,
-    canary_model: Arc<Mutex<ModelState>>,
-    confirm_delete_canary: bool,
+    prebuilt: [Prebuilt; SpeechModel::PREBUILT.len()],
     whisper_model: Arc<Mutex<ModelState>>,
     confirm_delete_whisper: bool,
     confirm_delete_source: bool,
     // (pinned by `tests::a_whisper_delete_takes_effect_once_the_status_says_it_is_gone`,
     // `tests::a_whisper_delete_that_failed_changes_nothing_on_the_page`)
     whisper_delete_pending: bool,
-    // (pinned by `tests::a_canary_delete_switches_to_whisper_once_the_status_says_it_is_gone`,
-    // `tests::a_canary_delete_that_failed_leaves_canary_the_speech_model`)
-    canary_delete_pending: bool,
     multilingual: bool,
-    canary: bool,
     focused: bool,
     kde_header: Option<theme::KdeHeader>,
     app_title_bar: bool,
@@ -178,7 +203,9 @@ impl SettingsWindow {
         window.vocabulary = vocabulary::load_from(&window.vocabulary_path);
         window.in_app_menu = vinowhisper_settings::sessions_entry_shown_in(&window.apps_data);
         window.multilingual = multilingual_installed();
-        window.canary = SpeechModel::Canary.installed();
+        for prebuilt in &mut window.prebuilt {
+            prebuilt.installed = prebuilt.model.installed();
+        }
         window.kde_header = theme::kde_header();
         window
     }
@@ -201,15 +228,12 @@ impl SettingsWindow {
             cleanup_dirty: false,
             model: Arc::new(Mutex::new(ModelState::default())),
             confirm_delete: false,
-            canary_model: Arc::new(Mutex::new(ModelState::default())),
-            confirm_delete_canary: false,
+            prebuilt: SpeechModel::PREBUILT.map(Prebuilt::new),
             whisper_model: Arc::new(Mutex::new(ModelState::default())),
             confirm_delete_whisper: false,
             confirm_delete_source: false,
             whisper_delete_pending: false,
-            canary_delete_pending: false,
             multilingual: false,
-            canary: false,
             focused: true,
             kde_header: None,
             app_title_bar: false,
@@ -308,8 +332,9 @@ impl SettingsWindow {
             self.refresh_model(ctx, Tool::Cleanup);
         }
         if arrived(Page::Speech) {
-            self.refresh_model(ctx, Tool::Canary);
-            self.refresh_model(ctx, Tool::Whisper);
+            for model in SpeechModel::ALL {
+                self.refresh_model(ctx, Tool::Speech(model));
+            }
         }
         if arrived(Page::Sessions) || (regained && current == Page::Sessions) {
             self.refresh_model_ready(ctx);

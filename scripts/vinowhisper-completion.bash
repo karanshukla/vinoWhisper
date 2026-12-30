@@ -74,7 +74,7 @@ _vinowhisper() {
         vinowhisper-doctor)
             mapfile -t COMPREPLY < <(compgen -W "--json --no-probe --version --help" -- "$cur")
             ;;
-        vinowhisper-cleanup | vinowhisper-canary)
+        vinowhisper-cleanup | vinowhisper-canary | vinowhisper-cohere)
             if [[ $prev == model ]]; then
                 mapfile -t COMPREPLY < <(compgen -W "status fetch delete" -- "$cur")
             elif ((COMP_CWORD == 1)); then
@@ -107,7 +107,7 @@ _vinowhisper() {
         vinowhisper-transcribe)
             case $prev in
                 --model)
-                    mapfile -t COMPREPLY < <(compgen -W "whisper-small canary-1b-v2" -- "$cur")
+                    mapfile -t COMPREPLY < <(compgen -W "whisper-small canary-1b-v2 cohere-transcribe-2.0-nano" -- "$cur")
                     ;;
                 --task)
                     mapfile -t COMPREPLY < <(compgen -W "transcribe translate" -- "$cur")
@@ -131,7 +131,7 @@ _vinowhisper() {
                 return
             fi
             if [[ $prev == --model ]]; then
-                mapfile -t COMPREPLY < <(compgen -W "whisper-small canary-1b-v2" -- "$cur")
+                mapfile -t COMPREPLY < <(compgen -W "whisper-small canary-1b-v2 cohere-transcribe-2.0-nano" -- "$cur")
                 return
             fi
             if [[ $cmd == vinowhisper-setup ]]; then
@@ -156,5 +156,6 @@ complete -F _vinowhisper vinowhisper-setup
 complete -F _vinowhisper vinowhisper-cleanup
 complete -F _vinowhisper vinowhisper-session
 complete -F _vinowhisper vinowhisper-canary
+complete -F _vinowhisper vinowhisper-cohere
 complete -F _vinowhisper vinowhisper-whisper
 complete -F _vinowhisper vinowhisper-transcribe

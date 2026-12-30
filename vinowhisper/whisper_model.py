@@ -47,7 +47,7 @@ def _exported(directory: Path) -> bool:
 
 
 def in_use() -> bool:
-    # The server loads Whisper unless Canary is picked; then deleting Whisper leaves it running.
+    # The server loads Whisper unless another model is picked; then deleting Whisper leaves it running.
     return config.load_language()[2] == config.WHISPER_MODEL
 
 

@@ -15,7 +15,7 @@ run() {
     flatpak run --command="$command" "$APP" "$@"
 }
 
-for name in caption dictate server replay doctor setup cleanup session canary whisper \
+for name in caption dictate server replay doctor setup cleanup session canary cohere whisper \
     transcribe flatpak-update; do
     echo "vinowhisper-$name --help"
     run "vinowhisper-$name" --help >/dev/null

@@ -1,4 +1,5 @@
 import os
+from dataclasses import dataclass
 from pathlib import Path
 
 from . import sandbox
@@ -55,25 +56,108 @@ DEFAULT_TASK = "transcribe"
 
 WHISPER_MODEL = "whisper-small"
 CANARY_MODEL = "canary-1b-v2"
-MODELS = (WHISPER_MODEL, CANARY_MODEL)
+COHERE_MODEL = "cohere-transcribe-2.0-nano"
 DEFAULT_MODEL = WHISPER_MODEL
-CANARY_MODEL_ID = "nvidia/canary-1b-v2"
-# INT8 weights for the NPU; the CPU plugin cannot compile those (2026-11-06), so fp16 there.
-CANARY_MODEL_DIR = MODEL_ROOT / "canary-1b-v2-ov"
-CANARY_FP16_MODEL_DIR = MODEL_ROOT / "canary-1b-v2-ov-fp16"
-CANARY_LANGUAGES = (
-    "en", "bg", "hr", "cs", "da", "nl", "et", "fi", "fr", "de", "el", "hu", "it",
-    "lv", "lt", "mt", "pl", "pt", "ro", "sk", "sl", "es", "sv", "ru", "uk",
-)  # fmt: skip
+
+
+# A speech model downloaded ready to run, driven by our own decode loop (conformer.py).
+@dataclass(frozen=True)
+class PrebuiltModel:
+    name: str
+    label: str
+    base_id: str
+    languages: tuple[str, ...]
+    translates: bool
+    detects_language: bool
+    npu_repo: str
+    other_repo: str
+    npu_dir: str
+    other_dir: str
+    pins: str
+    command: str
+    export_script: str = ""
+    # Can leave fillers and stammers out as it decodes.
+    cleans: bool = False
+    # Ends most windows in a full stop, sentence over or not.
+    stops_early: bool = False
+
+    def repo(self, device_kind: str) -> str:
+        return self.npu_repo if device_kind.upper() == "NPU" else self.other_repo
+
+    def directory(self, device_kind: str) -> Path:
+        return MODEL_ROOT / (self.npu_dir if device_kind.upper() == "NPU" else self.other_dir)
+
+    def directories(self) -> set[Path]:
+        return {MODEL_ROOT / self.npu_dir, MODEL_ROOT / self.other_dir}
+
+
+PREBUILT_MODELS = {
+    model.name: model
+    for model in (
+        PrebuiltModel(
+            name=CANARY_MODEL,
+            label="Canary 1B v2",
+            base_id="nvidia/canary-1b-v2",
+            languages=(
+                "en", "bg", "hr", "cs", "da", "nl", "et", "fi", "fr", "de", "el", "hu", "it",
+                "lv", "lt", "mt", "pl", "pt", "ro", "sk", "sl", "es", "sv", "ru", "uk",
+            ),
+            translates=True,
+            detects_language=False,
+            # INT8 weights for the NPU; the CPU plugin cannot compile those (2026-11-06), so fp16 there.
+            npu_repo="arankays/canary-1b-v2-int8-ov",
+            other_repo="arankays/canary-1b-v2-fp16-ov",
+            npu_dir="canary-1b-v2-ov",
+            other_dir="canary-1b-v2-ov-fp16",
+            pins="canary_model.json",
+            command="vinowhisper-canary",
+            export_script="export_canary.py",
+        ),
+        PrebuiltModel(
+            name=COHERE_MODEL,
+            label="Cohere Transcribe 2 Nano",
+            base_id="CohereLabs/cohere-transcribe-2.0-nano",
+            # Not Chinese or Japanese, which have no spaces for the stitcher to split on, nor Arabic,
+            # which egui draws left to right
+            # (pinned by `test_cohere.py::test_languages_captions_cannot_show_are_not_offered`).
+            languages=("en", "nl", "fr", "de", "el", "it", "ko", "pl", "pt", "es", "vi"),
+            translates=False,
+            detects_language=True,
+            npu_repo="arankays/cohere-transcribe-2.0-nano-int8-ov",
+            other_repo="arankays/cohere-transcribe-2.0-nano-int8-ov",
+            npu_dir="cohere-transcribe-2.0-nano-ov",
+            other_dir="cohere-transcribe-2.0-nano-ov",
+            pins="cohere_model.json",
+            command="vinowhisper-cohere",
+            cleans=True,
+            stops_early=True,
+        ),
+    )
+}  # fmt: skip
+MODELS = (WHISPER_MODEL, *PREBUILT_MODELS)
 
 # (pinned by `test_canary.py::test_auto_translate_names_a_fixed_non_english_source`)
 CANARY_AUTO_SOURCE = "fr"
 
 
 def languages(model: str = DEFAULT_MODEL) -> tuple[str, ...]:
-    if model == CANARY_MODEL:
-        return (AUTO_LANGUAGE, *CANARY_LANGUAGES)
-    return (AUTO_LANGUAGE, *LANGUAGES)
+    prebuilt = PREBUILT_MODELS.get(model)
+    return (AUTO_LANGUAGE, *(prebuilt.languages if prebuilt else LANGUAGES))
+
+
+def translates(model: str) -> bool:
+    prebuilt = PREBUILT_MODELS.get(model)
+    return prebuilt is None or prebuilt.translates
+
+
+def cleans(model: str) -> bool:
+    prebuilt = PREBUILT_MODELS.get(model)
+    return prebuilt is not None and prebuilt.cleans
+
+
+def stops_early(model: str) -> bool:
+    prebuilt = PREBUILT_MODELS.get(model)
+    return prebuilt is not None and prebuilt.stops_early
 
 
 def check_language(language: str, task: str, model: str = DEFAULT_MODEL) -> None:
@@ -84,7 +168,12 @@ def check_language(language: str, task: str, model: str = DEFAULT_MODEL) -> None
         raise ValueError(f"{model} language must be one of {', '.join(allowed)}, got {language!r}")
     if task not in TASKS:
         raise ValueError(f"task must be one of {', '.join(TASKS)}, got {task!r}")
-    if model == CANARY_MODEL and language == AUTO_LANGUAGE and task != "translate":
+    if task == "translate" and not translates(model):
+        able = ", ".join(name for name in MODELS if translates(name))
+        raise ValueError(f"{model} cannot translate; use --task transcribe, or pick {able}")
+    prebuilt = PREBUILT_MODELS.get(model)
+    cannot_detect = prebuilt is not None and not prebuilt.detects_language
+    if cannot_detect and language == AUTO_LANGUAGE and task != "translate":
         raise ValueError(
             f"{model} cannot detect a language to transcribe it; with auto it translates "
             "into English (--task translate), or name the spoken language"
@@ -149,7 +238,8 @@ def resolve_language(
         if saved_language not in languages(model):
             # (pinned by `test_canary.py::test_a_model_flag_drops_a_saved_language_it_lacks`)
             return DEFAULT_LANGUAGE, DEFAULT_TASK, model
-        return saved_language, saved_task, model
+        # (pinned by `test_cohere.py::test_a_model_flag_drops_a_saved_translate_it_cannot_do`)
+        return saved_language, saved_task if translates(model) else DEFAULT_TASK, model
     language = language or saved_language
     return language, task or (saved_task if language == saved_language else DEFAULT_TASK), model
 
@@ -164,15 +254,15 @@ def model_id(multilingual: bool = False) -> str:
 
 
 def served_model_id(model: str, language: str, task: str) -> str:
-    if model == CANARY_MODEL:
-        return CANARY_MODEL_ID
+    if model in PREBUILT_MODELS:
+        return PREBUILT_MODELS[model].base_id
     return model_id(is_multilingual(language or DEFAULT_LANGUAGE, task or DEFAULT_TASK))
 
 
 def model_dir(device_kind: str, multilingual: bool = False, model: str = DEFAULT_MODEL) -> Path:
     npu = device_kind.upper() == "NPU"
-    if model == CANARY_MODEL:
-        return CANARY_MODEL_DIR if npu else CANARY_FP16_MODEL_DIR
+    if model in PREBUILT_MODELS:
+        return PREBUILT_MODELS[model].directory(device_kind)
     if multilingual:
         return MULTILINGUAL_MODEL_DIR if npu else MULTILINGUAL_STATEFUL_MODEL_DIR
     return MODEL_DIR if npu else STATEFUL_MODEL_DIR
@@ -315,10 +405,8 @@ CLEANUP_STALL_S = 90.0
 IDLE_CHECK_INTERVAL_S = 30.0
 
 
-CANARY_EXPORT_SCRIPT = Path(__file__).resolve().parent.parent / "scripts/export_canary.py"
-CANARY_EXPORT_URL = (
-    "https://raw.githubusercontent.com/karanshukla/vinoWhisper/main/scripts/export_canary.py"
-)
+SCRIPTS_DIR = Path(__file__).resolve().parent.parent / "scripts"
+SCRIPTS_URL = "https://raw.githubusercontent.com/karanshukla/vinoWhisper/main/scripts"
 # A venv for optimum and torch in the Flatpak, whose own Python is read-only.
 EXPORT_ENV_DIR = _data_home() / "vinowhisper/export-env"
 CONVERT_SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "convert_model.sh"
@@ -327,11 +415,14 @@ EXPORT_TMP_ROOT = _cache_home() / "vinowhisper/export-tmp"
 
 
 def export_command(variant: str, multilingual: bool = False, model: str = DEFAULT_MODEL) -> str:
-    if model == CANARY_MODEL:
+    prebuilt = PREBUILT_MODELS.get(model)
+    if prebuilt is not None:
+        script = prebuilt.export_script
+        if not script:
+            return f"{prebuilt.command} model fetch"
         # A PEP 723 script with its own transformers, clear of the [export] extra's <5.4 pin.
-        if CANARY_EXPORT_SCRIPT.is_file():
-            return "uv run scripts/export_canary.py"
-        return f"uv run {CANARY_EXPORT_URL}"
+        local = (SCRIPTS_DIR / script).is_file()
+        return f"uv run {'scripts' if local else SCRIPTS_URL}/{script}"
     if CONVERT_SCRIPT.is_file():
         extra = f" --model {MULTILINGUAL_MODEL_ID}" if multilingual else ""
         return f"./scripts/convert_model.sh --variant {variant}{extra}"

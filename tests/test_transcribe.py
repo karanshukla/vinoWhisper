@@ -369,7 +369,7 @@ def test_canary_and_the_multilingual_model_are_attested_as_what_ran(tmp_path):
     health = {"device": "NPU", "model": config.CANARY_MODEL, "language": "de", "task": "translate"}
     saved, _ = run(path, FakeClient(health=health), tmp_path)
     read = bundle.read(saved)
-    assert read.attestation["files"]["transcript.txt"]["model"] == config.CANARY_MODEL_ID
+    assert read.attestation["files"]["transcript.txt"]["model"] == "nvidia/canary-1b-v2"
     assert (read.session["language"], read.session["task"]) == ("de", "translate")
     assert (
         transcribe.model_id_for({"language": "fr", "task": "transcribe"})

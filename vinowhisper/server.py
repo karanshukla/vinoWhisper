@@ -18,14 +18,21 @@ from . import audio, bundle, cleanup, config, devices, failures, listen, llm, sa
 from .canary import CanaryTranscriber
 from .client import (
     BACKGROUND,
+    CLEAN_HEADER,
     LANGUAGE_HEADER,
     LANGUAGE_MARK,
     PRIORITY_HEADER,
     STOP_LOOPS_HEADER,
     VOCABULARY_HEADER,
 )
+from .cohere import CohereTranscriber
 from .transcriber import BaseTranscriber, WhisperTranscriber
 from .version import VERSION
+
+TRANSCRIBERS: dict[str, type[BaseTranscriber]] = {
+    transcriber.model: transcriber
+    for transcriber in (WhisperTranscriber, CanaryTranscriber, CohereTranscriber)
+}
 
 app = Flask(__name__)
 # One longest window of raw float32 PCM, the wire format client.py sends, plus slack.
@@ -100,6 +107,7 @@ def transcribe() -> Response:
         biased,
         heard.append if request.headers.get(LANGUAGE_HEADER) == "1" else None,
         stop_loops=request.headers.get(STOP_LOOPS_HEADER) == "1",
+        clean=request.headers.get(CLEAN_HEADER) == "1",
     )
     stream = _track_in_flight(_then_language(pieces, heard), npu=True, live=not background)
     return Response(stream_with_context(stream), mimetype="text/plain; charset=utf-8")
@@ -467,8 +475,9 @@ def _say(message: str) -> None:
 
 def _use_models(args: argparse.Namespace) -> None:
     global transcriber, cleaner, summariser
-    kind = CanaryTranscriber if args.model == config.CANARY_MODEL else WhisperTranscriber
-    transcriber = kind(device=args.device, language=args.language, task=args.task)
+    transcriber = TRANSCRIBERS[args.model](
+        device=args.device, language=args.language, task=args.task
+    )
     cleaner = llm.CleanupModel(device=args.device)
     summariser = summary.Summariser(cleaner, npu_busy)
 

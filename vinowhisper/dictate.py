@@ -419,7 +419,7 @@ class Dictation:
         self._clock = clock
         self._trace: _Trace | None = None
         self._emit = emit
-        self._client = client or TranscriptionClient(vocabulary=True)
+        self._client = client or TranscriptionClient(vocabulary=True, clean=cleanup.enabled)
         self._recorder = recorder or (lambda tap: Recorder(source="mic", tap=tap))
         self._cleaner: _Cleaner = cleaner or _FileCleaner()
         self._commands: queue.Queue[str] = queue.Queue()
@@ -798,7 +798,13 @@ class _FileCleaner:
     def active(self) -> bool:
         self._ready.wait()
         settings = self._settings
-        return settings is not None and self._breaker.allows(settings)
+        if settings is None or self._decoder_is_enough(settings):
+            return False
+        return self._breaker.allows(settings)
+
+    # (pinned by `test_dictate.py::test_a_model_that_cleans_as_it_decodes_needs_no_cleanup_model`)
+    def _decoder_is_enough(self, settings: cleanup.Settings) -> bool:
+        return not settings.model_ready and config.cleans(config.load_language()[2])
 
     def wants(self, text: str) -> bool:
         self._ready.wait()

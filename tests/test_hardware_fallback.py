@@ -56,7 +56,7 @@ def test_doctor_respects_saved_device(monkeypatch, tmp_path):
 
 def test_canary_target_respects_saved_device(monkeypatch, tmp_path):
     pytest.importorskip("numpy")
-    from vinowhisper import canary
+    from vinowhisper import prebuilt
 
     inventory = [
         devices.Device("NPU", "NPU"),
@@ -68,8 +68,8 @@ def test_canary_target_respects_saved_device(monkeypatch, tmp_path):
     monkeypatch.setattr(devices, "available", lambda: inventory)
 
     config.save_device("GPU")
-    _, directory = canary._target()
-    assert directory == config.CANARY_FP16_MODEL_DIR
+    _, directory = prebuilt.target(config.CANARY_MODEL)
+    assert directory == config.model_dir("GPU", model=config.CANARY_MODEL)
 
 
 def test_server_load_speech_model_falls_back_in_process(monkeypatch, tmp_path):

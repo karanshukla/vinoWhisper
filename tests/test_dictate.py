@@ -924,6 +924,18 @@ def test_a_missing_model_stops_cleanup_until_it_is_downloaded():
     assert calls == ["um hello there"]
 
 
+def test_a_model_that_cleans_as_it_decodes_needs_no_cleanup_model(monkeypatch, tmp_path):
+    path = tmp_path / "language.json"
+    monkeypatch.setattr(dictate.config, "LANGUAGE_FILE", path)
+    missing = dataclasses.replace(SET, model_ready=False)
+    for model, runs in ((dictate.config.COHERE_MODEL, False), (dictate.config.CANARY_MODEL, True)):
+        dictate.config.save_language("en", "transcribe", path, model=model)
+        cleaner, _ = _file_cleaner(lambda s, t: t, load=lambda: missing)
+        cleaner.prepare()
+        assert cleaner.active is runs
+        assert cleaner.take_notice() is None
+
+
 def test_the_server_saying_the_model_is_missing_also_stops_cleanup():
     def missing(settings, text):
         raise dictate.cleanup.ModelNotReady("the cleanup model isn't downloaded")

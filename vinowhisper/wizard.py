@@ -38,6 +38,7 @@ COMMANDS = (
     "cleanup",
     "session",
     "canary",
+    "cohere",
     "whisper",
     "transcribe",
 )
@@ -258,8 +259,8 @@ class Wizard:
         notice = other_device_notice(self.device, kind)
         if notice:
             self.say(f"  ⚠ {notice}")
-        if self.model == config.CANARY_MODEL:
-            return self.check_canary(kind)
+        if self.model in config.PREBUILT_MODELS:
+            return self.check_prebuilt(kind)
         variant = export_variant(kind)
         directory = config.model_dir(kind, self.multilingual)
         model_id = config.model_id(self.multilingual)
@@ -309,26 +310,28 @@ class Wizard:
             return Outcome(False, "the export extra installed, but optimum-cli is not on PATH")
         return cli
 
-    def check_canary(self, kind: str) -> Outcome:
-        from . import canary, llm
+    def check_prebuilt(self, kind: str) -> Outcome:
+        from . import llm, prebuilt
 
+        model = config.PREBUILT_MODELS[self.model]
         try:
-            status = canary.model_status(kind)
+            status = prebuilt.status(model.name, kind)
         except llm.ModelMissing as exc:
             return Outcome(False, str(exc))
         directory = status["dir"]
         if status["verified"]:
-            return Outcome(True, f"Canary 1B v2 present at {directory} (SHA-256 verified)")
+            return Outcome(True, f"{model.label} present at {directory} (SHA-256 verified)")
         if status["present"]:
-            # scripts/export_canary.py: usable, just not the bytes the pins describe.
-            return Outcome(True, f"Canary 1B v2 present at {directory} (local export)")
+            # An export of their own: usable, just not the bytes the pins describe.
+            return Outcome(True, f"{model.label} present at {directory} (local export)")
         size = status["download_bytes"] / 1e9
-        self.say(f"  No Canary 1B v2 export at {directory}.")
+        self.say(f"  No {model.label} export at {directory}.")
         self.say(
             f"  $ fetch {status['repo']}@{status['revision'][:12]} ({size:.2f} GB) into "
             f"{directory}, verifying SHA-256 checksums"
         )
-        self.say(f"  Or export it yourself: {config.export_command('npu', model=self.model)}")
+        if model.export_script:
+            self.say(f"  Or export it yourself: {config.export_command('npu', model=model.name)}")
         if not self.confirm(f"download it now ({size:.2f} GB)?"):
             return Outcome(None, "download it from Settings → Speech or re-run vinowhisper-setup")
         shown = [-1]
@@ -340,12 +343,12 @@ class Wizard:
                 self.say(f"  {percent}% of {total / 1e9:.2f} GB")
 
         try:
-            canary.model_fetch(progress, kind)
+            prebuilt.fetch(model.name, progress, kind)
         except model_source.SourceError as exc:
             return Outcome(False, str(exc))
         except (requests.RequestException, OSError, RuntimeError) as exc:
             return Outcome(None, f"download failed ({exc}); re-run to resume")
-        return Outcome(True, f"Canary 1B v2 downloaded to {directory} (SHA-256 verified)")
+        return Outcome(True, f"{model.label} downloaded to {directory} (SHA-256 verified)")
 
     def export(self, argv: list[str]) -> bool:
         config.EXPORT_TMP_ROOT.mkdir(mode=0o700, parents=True, exist_ok=True)

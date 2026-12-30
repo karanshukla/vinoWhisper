@@ -1,7 +1,7 @@
 import codecs
 import socket
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -26,6 +26,8 @@ LANGUAGE_HEADER = "X-Vinowhisper-Language"
 LANGUAGE_MARK = "\x00"
 # Captions, which hear the same audio again: the server cuts off a decode stuck in a loop.
 STOP_LOOPS_HEADER = "X-Vinowhisper-Stop-Loops"
+# Dictation with cleanup on: a model that can leave fillers out as it decodes does.
+CLEAN_HEADER = "X-Vinowhisper-Clean"
 
 
 class _UnixConnection(HTTPConnection):
@@ -119,12 +121,14 @@ class TranscriptionClient:
         vocabulary: bool = False,
         language: bool = False,
         stop_loops: bool = False,
+        clean: Callable[[], bool] | None = None,
     ) -> None:
         # Not a default argument, which would read XDG_RUNTIME_DIR at import.
         self._session = session(socket_path)
         self._vocabulary = vocabulary
         self._language = language
         self._stop_loops = stop_loops
+        self._clean = clean
         self.heard_language = ""
 
     def wait_ready(self) -> dict:
@@ -168,6 +172,8 @@ class TranscriptionClient:
             headers[LANGUAGE_HEADER] = "1"
         if self._stop_loops:
             headers[STOP_LOOPS_HEADER] = "1"
+        if self._clean is not None and self._clean():
+            headers[CLEAN_HEADER] = "1"
         response = self._session.post(
             f"{BASE_URL}/transcribe",
             data=samples.astype("<f4", copy=False).tobytes(),

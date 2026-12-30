@@ -384,7 +384,7 @@ fn canary_says_how_to_install_it_until_it_is_there() {
     harness.state_mut().window.speech.model = SpeechModel::Canary;
     harness.run();
     harness.get_by_label_contains("Not downloaded. Download it below");
-    harness.state_mut().window.canary = true;
+    harness.state_mut().window.canary().installed = true;
     harness.run();
     harness.get_by_label_contains("25 European languages");
     assert!(harness.query_by_label_contains("Not downloaded.").is_none());
@@ -393,7 +393,7 @@ fn canary_says_how_to_install_it_until_it_is_there() {
 #[test]
 fn canary_offers_its_own_languages_and_detection_to_translate() {
     let mut harness = harness(Page::Speech, WIDE);
-    harness.state_mut().window.canary = true;
+    harness.state_mut().window.canary().installed = true;
     harness.state_mut().window.speech.model = SpeechModel::Canary;
     harness.run();
     harness
@@ -408,7 +408,7 @@ fn canary_offers_its_own_languages_and_detection_to_translate() {
 fn switching_to_canary_keeps_auto_translate() {
     let mut harness = harness(Page::Speech, WIDE);
     let window = &mut harness.state_mut().window;
-    window.canary = true;
+    window.canary().installed = true;
     window.speech.language = Language::Auto;
     window.speech.task = Task::Translate;
     harness.run();
@@ -439,7 +439,7 @@ fn switching_to_canary_keeps_auto_translate() {
 fn a_model_switch_that_drops_the_language_says_so() {
     let mut harness = harness(Page::Speech, WIDE);
     let window = &mut harness.state_mut().window;
-    window.canary = true;
+    window.canary().installed = true;
     window.speech.language = Language::Auto;
     harness.run();
     harness
@@ -450,6 +450,12 @@ fn a_model_switch_that_drops_the_language_says_so() {
     harness.run();
     assert_eq!(harness.state().window.speech.language, Language::En);
     harness.get_by_label_contains("Reset language to English");
+}
+
+impl SettingsWindow {
+    fn canary(&mut self) -> &mut Prebuilt {
+        self.prebuilt_mut(SpeechModel::Canary).unwrap()
+    }
 }
 
 fn canary_status(present: bool) -> Status {
@@ -469,7 +475,8 @@ fn canary_can_be_downloaded_from_the_speech_page() {
     harness
         .state_mut()
         .window
-        .canary_model
+        .canary()
+        .state
         .lock()
         .unwrap()
         .status = Some(Ok(canary_status(false)));
@@ -489,7 +496,8 @@ fn a_downloaded_canary_can_be_picked() {
     harness
         .state_mut()
         .window
-        .canary_model
+        .canary()
+        .state
         .lock()
         .unwrap()
         .status = Some(Ok(canary_status(true)));
@@ -522,7 +530,7 @@ fn deleting_the_canary_in_use_goes_back_to_whisper() {
         },
         Cleanup::default(),
     );
-    assert!(window.forget_canary());
+    assert!(window.forget_prebuilt(SpeechModel::Canary));
     assert_eq!(
         window.speech,
         Speech {
@@ -532,7 +540,10 @@ fn deleting_the_canary_in_use_goes_back_to_whisper() {
         }
     );
     assert!(window.speech_note.is_some());
-    assert!(!window.forget_canary(), "Whisper in use: nothing to switch");
+    assert!(
+        !window.forget_prebuilt(SpeechModel::Canary),
+        "Whisper in use: nothing to switch"
+    );
 }
 
 fn whisper_status(present: bool, source_bytes: u64) -> Status {
@@ -580,7 +591,7 @@ fn deleting_whisper_under_canary_says_canary_keeps_running() {
     let mut harness = harness(Page::Speech, WIDE);
     {
         let window = &mut harness.state_mut().window;
-        window.canary = true;
+        window.canary().installed = true;
         window.speech.model = SpeechModel::Canary;
         window.confirm_delete_whisper = true;
         window.whisper_model.lock().unwrap().status = Some(Ok(whisper_status(true, 0)));
@@ -702,10 +713,10 @@ fn deleting_canary_with_no_whisper_export_says_everything_stays_off() {
     let mut harness = harness(Page::Speech, WIDE);
     {
         let window = &mut harness.state_mut().window;
-        window.canary = true;
+        window.canary().installed = true;
         window.speech.model = SpeechModel::Canary;
-        window.confirm_delete_canary = true;
-        window.canary_model.lock().unwrap().status = Some(Ok(canary_status(true)));
+        window.canary().confirm_delete = true;
+        window.canary().state.lock().unwrap().status = Some(Ok(canary_status(true)));
         window.whisper_model.lock().unwrap().status = Some(Ok(whisper_status(false, 0)));
     }
     harness.run();
@@ -716,13 +727,13 @@ fn deleting_canary_with_no_whisper_export_says_everything_stays_off() {
             .is_none()
     );
     let window = &mut harness.state_mut().window;
-    assert!(window.forget_canary());
+    assert!(window.forget_prebuilt(SpeechModel::Canary));
     assert!(
         window
             .speech_note
             .as_deref()
             .unwrap()
-            .contains("run vinowhisper-setup to export Whisper")
+            .contains("vinowhisper-setup to export Whisper")
     );
 }
 
@@ -731,28 +742,28 @@ fn a_canary_delete_that_failed_leaves_canary_the_speech_model() {
     let mut harness = harness(Page::Speech, WIDE);
     {
         let window = &mut harness.state_mut().window;
-        window.canary = true;
+        window.canary().installed = true;
         window.speech.model = SpeechModel::Canary;
-        window.canary_delete_pending = true;
-        let mut state = window.canary_model.lock().unwrap();
+        window.canary().delete_pending = true;
+        let mut state = window.canary().state.lock().unwrap();
         state.busy = true;
         state.status = Some(Ok(canary_status(true)));
     }
     harness.run();
     assert!(
-        harness.state().window.canary_delete_pending,
+        harness.state_mut().window.canary().delete_pending,
         "still deleting: nothing is decided yet"
     );
     assert_eq!(harness.state().window.speech.model, SpeechModel::Canary);
     {
         let window = &mut harness.state_mut().window;
-        let mut state = window.canary_model.lock().unwrap();
+        let mut state = window.canary().state.lock().unwrap();
         state.busy = false;
         state.error = "Permission denied".into();
     }
     harness.run();
-    let window = &harness.state().window;
-    assert!(!window.canary_delete_pending);
+    let window = &mut harness.state_mut().window;
+    assert!(!window.canary().delete_pending);
     assert_eq!(window.speech.model, SpeechModel::Canary);
     assert!(window.speech_note.is_none(), "nothing was deleted");
 }
@@ -762,14 +773,14 @@ fn a_canary_delete_switches_to_whisper_once_the_status_says_it_is_gone() {
     let mut harness = harness(Page::Speech, WIDE);
     {
         let window = &mut harness.state_mut().window;
-        window.canary = true;
+        window.canary().installed = true;
         window.speech.model = SpeechModel::Canary;
-        window.canary_delete_pending = true;
-        window.canary_model.lock().unwrap().status = Some(Ok(canary_status(false)));
+        window.canary().delete_pending = true;
+        window.canary().state.lock().unwrap().status = Some(Ok(canary_status(false)));
     }
     harness.run();
-    let window = &harness.state().window;
-    assert!(!window.canary_delete_pending);
+    let window = &mut harness.state_mut().window;
+    assert!(!window.canary().delete_pending);
     assert_eq!(window.speech.model, SpeechModel::Whisper);
     assert!(
         window
@@ -778,6 +789,74 @@ fn a_canary_delete_switches_to_whisper_once_the_status_says_it_is_gone() {
             .unwrap()
             .contains("Deleted Canary")
     );
+}
+
+#[test]
+fn cohere_offers_detection_and_no_translation() {
+    let mut harness = harness(Page::Speech, WIDE);
+    let window = &mut harness.state_mut().window;
+    window.prebuilt_mut(SpeechModel::Cohere).unwrap().installed = true;
+    window.speech.model = SpeechModel::Cohere;
+    window.speech.language = Language::Auto;
+    harness.run();
+    harness.get_by_label_contains("11 languages, no translation");
+    assert!(harness.query_by_label("Translate to English").is_none());
+    harness
+        .get_by_role_and_label(Role::ComboBox, "Language")
+        .click();
+    harness.run();
+    harness.get_by_label("Korean");
+}
+
+#[test]
+fn a_switch_to_a_model_that_cannot_translate_says_so() {
+    let mut harness = harness(Page::Speech, WIDE);
+    let window = &mut harness.state_mut().window;
+    window.prebuilt_mut(SpeechModel::Cohere).unwrap().installed = true;
+    window.speech.language = Language::Fr;
+    window.speech.task = Task::Translate;
+    harness.run();
+    harness
+        .get_by_role_and_label(Role::ComboBox, "Speech model")
+        .click();
+    harness.run();
+    harness.get_by_label("Cohere Transcribe 2 Nano").click();
+    harness.run();
+    let speech = harness.state().window.speech;
+    assert_eq!(
+        (speech.language, speech.task),
+        (Language::Fr, Task::Transcribe)
+    );
+    harness.get_by_label_contains("can't translate");
+}
+
+#[test]
+fn cleanup_without_its_model_still_works_with_cohere() {
+    let mut harness = harness(Page::Cleanup, WIDE);
+    let window = &mut harness.state_mut().window;
+    window.cleanup.enabled = true;
+    window.model.lock().unwrap().status = Some(Ok(canary_status(false)));
+    harness.run();
+    harness.get_by_label_contains("Download the model to turn on cleanup");
+    harness.state_mut().window.speech.model = SpeechModel::Cohere;
+    harness.run();
+    harness.get_by_label_contains("leaves out filler words itself");
+}
+
+#[test]
+fn each_downloaded_model_has_its_own_rows_and_delete() {
+    let mut harness = harness(Page::Speech, WIDE);
+    let window = &mut harness.state_mut().window;
+    window.canary().state.lock().unwrap().status = Some(Ok(canary_status(true)));
+    let cohere = window.prebuilt_mut(SpeechModel::Cohere).unwrap();
+    cohere.confirm_delete = true;
+    cohere.state.lock().unwrap().status = Some(Ok(Status {
+        label: "Cohere Transcribe 2 Nano".into(),
+        ..canary_status(true)
+    }));
+    harness.run();
+    harness.get_by_label_contains("NVIDIA");
+    harness.get_by_label_contains("Deletes Cohere Transcribe (");
 }
 
 #[test]
