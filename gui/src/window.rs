@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use vino_ui::a11y;
-use vino_ui::eframe::egui::{self, Align, Layout, RichText};
+use vino_ui::eframe::egui::{self, Align, Layout, Margin, RichText};
 use vino_ui::icons::Icon;
 use vino_ui::theme;
 use vino_ui::widgets::{self, Button, ChipKind, Column, Row, Tone};
@@ -57,6 +57,18 @@ impl Page {
         Page::Appearance,
         Page::About,
     ];
+
+    const MAIN: [Page; 7] = [
+        Page::Shortcuts,
+        Page::Captions,
+        Page::Speech,
+        Page::Dictation,
+        Page::Cleanup,
+        Page::Sessions,
+        Page::General,
+    ];
+
+    const FOOT: [Page; 2] = [Page::Appearance, Page::About];
 
     fn parse(name: &str) -> Option<Page> {
         Page::ALL
@@ -418,6 +430,41 @@ impl SettingsWindow {
                 .exact_size(widgets::sidebar_width(window))
                 .frame(widgets::sidebar_frame(p))
                 .show(ui, |ui| {
+                    egui::Panel::bottom("sidebar-foot")
+                        .show_separator_line(false)
+                        .frame(egui::Frame::NONE.inner_margin(Margin {
+                            top: 8,
+                            ..Margin::ZERO
+                        }))
+                        .show(ui, |ui| {
+                            ui.spacing_mut().item_spacing.y = 2.0;
+                            let (_, rule_rect) =
+                                ui.allocate_space(egui::vec2(ui.available_width(), 1.0));
+                            ui.painter().hline(
+                                rule_rect.x_range(),
+                                rule_rect.center().y,
+                                egui::Stroke::new(1.0_f32, p.rule),
+                            );
+                            ui.add_space(6.0);
+                            a11y::tab_list(ui, "App");
+                            for page in Page::FOOT {
+                                if widgets::nav_item(
+                                    ui,
+                                    page.icon(),
+                                    page.title(),
+                                    &tab_name(page),
+                                    self.page == page,
+                                    match page {
+                                        Page::About => self.updater.available(),
+                                        page => page.beta().then_some("Beta"),
+                                    },
+                                )
+                                .clicked()
+                                {
+                                    self.page = page;
+                                }
+                            }
+                        });
                     ui.spacing_mut().item_spacing.y = 2.0;
                     let brand = ui
                         .scope(|ui| {
@@ -443,34 +490,40 @@ impl SettingsWindow {
                             "brand",
                         );
                     }
-                    ui.add_space(14.0);
-                    a11y::tab_list(ui, "Pages");
-                    for page in Page::ALL {
-                        if widgets::nav_item(
-                            ui,
-                            page.icon(),
-                            page.title(),
-                            &tab_name(page),
-                            self.page == page,
-                            match page {
-                                Page::About => self.updater.available(),
-                                page => page.beta().then_some("Beta"),
-                            },
-                        )
-                        .clicked()
-                        {
-                            self.page = page;
-                        }
-                    }
                     if let Some((kind, text)) = tray {
-                        ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
-                            ui.add_space(2.0);
-                            ui.horizontal(|ui| {
-                                ui.add_space(4.0);
-                                a11y::live(&widgets::chip(ui, kind, text));
-                            });
+                        ui.add_space(8.0);
+                        ui.horizontal(|ui| {
+                            ui.add_space(4.0);
+                            a11y::live(&widgets::chip(ui, kind, text));
                         });
+                        ui.add_space(10.0);
+                    } else {
+                        ui.add_space(14.0);
                     }
+                    egui::ScrollArea::vertical()
+                        .id_salt("sidebar-nav")
+                        .auto_shrink([false, true])
+                        .show(ui, |ui| {
+                            ui.spacing_mut().item_spacing.y = 2.0;
+                            a11y::tab_list(ui, "Pages");
+                            for page in Page::MAIN {
+                                if widgets::nav_item(
+                                    ui,
+                                    page.icon(),
+                                    page.title(),
+                                    &tab_name(page),
+                                    self.page == page,
+                                    match page {
+                                        Page::About => self.updater.available(),
+                                        page => page.beta().then_some("Beta"),
+                                    },
+                                )
+                                .clicked()
+                                {
+                                    self.page = page;
+                                }
+                            }
+                        });
                     widgets::panel_rule(ui, widgets::Edge::Left);
                 });
         } else {
