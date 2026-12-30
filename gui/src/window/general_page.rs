@@ -1,21 +1,12 @@
 use super::*;
 
 impl SettingsWindow {
-    // Tray is on the left: a tiling desktop with no colours to offer draws no Window group.
     pub(super) fn general(&mut self, ui: &mut egui::Ui) -> bool {
-        let [tray, window] = widgets::columns(ui, |ui, column| match column {
-            Column::Left => {
-                let tray = self.tray(ui);
-                tray | self.updates(ui)
-            }
-            Column::Right => vino_ui::window::desktop_group(
-                ui,
-                &mut self.settings.system_title_bar,
-                &mut self.app_title_bar,
-                &mut self.settings.system_colors,
-            ),
+        let [tray, updates] = widgets::columns(ui, |ui, column| match column {
+            Column::Left => self.tray(ui),
+            Column::Right => self.updates(ui),
         });
-        tray | window
+        tray | updates
     }
 
     fn updates(&mut self, ui: &mut egui::Ui) -> bool {
