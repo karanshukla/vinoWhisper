@@ -328,7 +328,7 @@ def test_the_language_heard_changes_only_once_two_windows_in_a_row_agree(monkeyp
         e for e in caption.caption_events("output", None, 12.0) if isinstance(e, events.Cycle)
     ]
 
-    assert asked == {"language": True}
+    assert asked == {"language": True, "stop_loops": True}
     assert [c.language for c in cycles] == ["", "", "de", "de", "de", "fr"]
 
 

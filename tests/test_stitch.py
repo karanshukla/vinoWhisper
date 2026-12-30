@@ -15,6 +15,7 @@ from vinowhisper.stitch import (
     _redecode_len,
     collapse_repeats,
     collapse_word_repeats,
+    is_running_away,
     strip_controls,
 )
 
@@ -528,3 +529,31 @@ def test_the_longest_unit_collapses_and_one_character_more_does_not():
 
 def test_a_unit_with_a_line_break_in_it_still_collapses():
     assert collapse_repeats("go\n" * 6) == "go\n" * 3
+
+
+@pytest.mark.parametrize(
+    "loop",
+    ["you" * 26, "thank you for watching. " * 8, "Do things. do things, " * 8, "so " * 24],
+)
+def test_a_decode_stuck_on_a_phrase_is_running_away(loop):
+    assert is_running_away("We were talking about the weather. " + loop)
+
+
+@pytest.mark.parametrize(
+    "speech",
+    [
+        "",
+        "no " * 12,
+        "thank you for watching. " * 7,
+        "one two three four five six seven eight nine ten",
+    ],
+)
+def test_a_phrase_said_a_few_times_is_not_running_away(speech):
+    assert not is_running_away(speech)
+
+
+def test_cutting_a_loop_short_leaves_the_same_captions():
+    said = "We were talking about the weather. "
+    cut, full = Stitcher(), Stitcher()
+    for decodes in (1, 2):
+        assert cut.push(said + "do things " * 8) == full.push(said + "do things " * 40), decodes

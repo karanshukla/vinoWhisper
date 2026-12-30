@@ -1062,6 +1062,20 @@ of it has run on an NPU.
 - `collapse_repeats` is one regex, 2.13 to 0.41ms, with no difference from the old loop on 60,000 random strings.
 - Rewriting the echo canceller's adaptive filter gained nothing and was dropped.
 
+## Looping caption decodes are cut off, 2026-12-29
+
+Measured on the Wildcat Lake NPU, whisper-small, translate, auto language, OpenVINO 2026.5.1, 12s windows of espeak-ng.
+
+- A decode costs about 13ms per token: 0.66s at 38 tokens, 1.14s at 75 (300 wpm). The cap for a 12s multilingual window
+  is 196 tokens, so a loop could cost several ordinary cycles before the stitcher collapsed it.
+- **The NPU static pipeline honours the streamer's return value**, which the 2026-12-23 entry left open. The same decode
+  took 0.96s in full, 0.47s stopped at 120 characters and 0.29s at 40.
+- Fast nonsense syllables made it loop for real: 2.16 to 1.32s, 1.76 to 0.32s and 2.47 to 1.31s with the cut-off.
+  Speech that didn't loop decoded to the same text in the same time.
+- Only captions ask for it (`X-Vinowhisper-Stop-Loops`). Dictation and file imports decode each piece once, so words
+  after a loop would be lost.
+- Not known: whether loops caused the 2.2s lag that prompted this. That session's decodes were not recorded.
+
 ## Known gotchas
 
 - **NPU static-pipeline requirement, three real bugs found getting there.**
