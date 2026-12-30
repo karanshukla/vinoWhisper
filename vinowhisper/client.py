@@ -24,6 +24,8 @@ VOCABULARY_HEADER = "X-Vinowhisper-Vocabulary"
 # Captions in auto mode: the server ends the text with LANGUAGE_MARK and the language heard.
 LANGUAGE_HEADER = "X-Vinowhisper-Language"
 LANGUAGE_MARK = "\x00"
+# Captions, which hear the same audio again: the server cuts off a decode stuck in a loop.
+STOP_LOOPS_HEADER = "X-Vinowhisper-Stop-Loops"
 
 
 class _UnixConnection(HTTPConnection):
@@ -112,12 +114,17 @@ def session(socket_path: Path | None = None, autostart: bool = True) -> requests
 
 class TranscriptionClient:
     def __init__(
-        self, socket_path: Path | None = None, vocabulary: bool = False, language: bool = False
+        self,
+        socket_path: Path | None = None,
+        vocabulary: bool = False,
+        language: bool = False,
+        stop_loops: bool = False,
     ) -> None:
         # Not a default argument, which would read XDG_RUNTIME_DIR at import.
         self._session = session(socket_path)
         self._vocabulary = vocabulary
         self._language = language
+        self._stop_loops = stop_loops
         self.heard_language = ""
 
     def wait_ready(self) -> dict:
@@ -159,6 +166,8 @@ class TranscriptionClient:
             headers[VOCABULARY_HEADER] = "1"
         if self._language:
             headers[LANGUAGE_HEADER] = "1"
+        if self._stop_loops:
+            headers[STOP_LOOPS_HEADER] = "1"
         response = self._session.post(
             f"{BASE_URL}/transcribe",
             data=samples.astype("<f4", copy=False).tobytes(),

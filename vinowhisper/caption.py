@@ -393,7 +393,7 @@ def caption_events(
     lane_taps: Mapping[str, Callable[[np.ndarray], None]] | None = None,
     echo_cancel: str = echo_policy.OFF,
 ) -> Iterator[events.Event]:
-    client = TranscriptionClient(language=True)
+    client = TranscriptionClient(language=True, stop_loops=True)
     health = client.wait_ready()
     warnings = [str(warning) for warning in health.get("warnings", [])]
     lanes = _lanes(source, target, tap, lane_taps, gate, warnings)

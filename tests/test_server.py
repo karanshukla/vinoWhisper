@@ -21,7 +21,8 @@ class FakeTranscriber:
         self.biased = None
         self.language = ""
 
-    def transcribe_stream(self, samples, biased=False, heard=None):
+    def transcribe_stream(self, samples, biased=False, heard=None, stop_loops=False):
+        self.stop_loops = stop_loops
         self.seen = samples
         self.biased = biased
         yield from self.words
@@ -642,3 +643,10 @@ def test_sleep_watcher_resumes_summaries_if_monitor_exits(monkeypatch):
     monkeypatch.setattr(server.subprocess, "Popen", lambda *a, **k: DyingProcess())
     server._sleep_watcher()
     assert not server.npu_busy()
+
+
+def test_only_a_request_that_asks_has_its_loops_cut_off(client, fake):
+    client.post("/transcribe", data=pcm(1.0))
+    assert fake.stop_loops is False
+    client.post("/transcribe", data=pcm(1.0), headers={"X-Vinowhisper-Stop-Loops": "1"})
+    assert fake.stop_loops is True

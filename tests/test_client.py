@@ -42,6 +42,7 @@ class _Handler(BaseHTTPRequestHandler):
         self.server.received.append(received)
         self.server.priorities.append(self.headers.get(client.PRIORITY_HEADER))
         self.server.vocabulary.append(self.headers.get(client.VOCABULARY_HEADER))
+        self.server.stop_loops.append(self.headers.get(client.STOP_LOOPS_HEADER))
         text = f"{len(received)} bytes, café".encode()
         if self.headers.get(client.LANGUAGE_HEADER) == "1":
             text += b"\0fr"
@@ -77,6 +78,7 @@ def server(runtime_dir):
     instance.received = []
     instance.priorities = []
     instance.vocabulary = []
+    instance.stop_loops = []
     thread = threading.Thread(target=instance.serve_forever, daemon=True)
     thread.start()
     yield instance
@@ -108,6 +110,13 @@ def test_only_a_client_made_for_dictation_asks_for_the_vocabulary(server):
     TranscriptionClient().transcribe(samples)
     TranscriptionClient(vocabulary=True).transcribe(samples)
     assert server.vocabulary == [None, "1"]
+
+
+def test_only_a_client_made_for_captions_asks_for_loops_to_be_cut_off(server):
+    samples = np.zeros(1600, dtype=np.float32)
+    TranscriptionClient(language=True).transcribe(samples)
+    TranscriptionClient(stop_loops=True).transcribe(samples)
+    assert server.stop_loops == [None, "1"]
 
 
 def test_a_caption_client_reads_the_language_heard_off_the_end_of_the_text(server):

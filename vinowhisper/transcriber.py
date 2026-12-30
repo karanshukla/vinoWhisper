@@ -107,19 +107,22 @@ class BaseTranscriber:
         samples: np.ndarray,
         biased: bool = False,
         heard: Callable[[str], None] | None = None,
+        stop_loops: bool = False,
     ) -> Iterator[str]:
         if self.selection is None:
             raise RuntimeError("call load() before transcribe_stream()")
 
         pieces: queue.Queue = queue.Queue()
         streamed = False
+        said = ""
         abandoned = threading.Event()
 
         def streamer(text_piece: str) -> bool:
-            nonlocal streamed
+            nonlocal streamed, said
             streamed = True
+            said += text_piece
             pieces.put(text_piece)
-            return abandoned.is_set()
+            return abandoned.is_set() or (stop_loops and stitch.is_running_away(said))
 
         def run() -> None:
             try:

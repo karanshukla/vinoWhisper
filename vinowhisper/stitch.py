@@ -17,6 +17,9 @@ _REPEATED = re.compile(
 
 _MAX_REPEAT_UNIT_WORDS = 6
 
+_RUNAWAY_REPEATS = 8
+_RUNAWAY_CHARS = 60
+
 _MAX_CONFIRMED_WORDS = 200
 
 _REDECODE_RATIO = 0.6
@@ -55,6 +58,21 @@ def compression_ratio(text: str) -> float:
 
 def is_loop(text: str) -> bool:
     return compression_ratio(text) > _MAX_COMPRESSION_RATIO
+
+
+def _ends_repeating(text: str, unit_len: int) -> bool:
+    repeats = max(_RUNAWAY_REPEATS, -(-_RUNAWAY_CHARS // unit_len))
+    return text.endswith(text[-unit_len:] * repeats)
+
+
+# (pinned by `test_stitch.py::test_a_decode_stuck_on_a_phrase_is_running_away`,
+# `test_stitch.py::test_a_phrase_said_a_few_times_is_not_running_away`)
+def is_running_away(text: str) -> bool:
+    tail = text[-_RUNAWAY_REPEATS * _MAX_REPEAT_UNIT_CHARS * 2 :].lower()
+    spoken = "".join(char for char in tail if char not in _COMPARE_STRIP)
+    return bool(spoken) and any(
+        _ends_repeating(spoken, n) for n in range(1, _MAX_REPEAT_UNIT_CHARS + 1)
+    )
 
 
 def collapse_repeats(text: str) -> str:
