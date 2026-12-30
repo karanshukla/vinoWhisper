@@ -1268,3 +1268,24 @@ fn speech_page_device_switch_updates_server_device_and_marks_dirty() {
     assert_eq!(harness.state().window.server.device, Device::Gpu);
     assert!(harness.state().window.server_dirty);
 }
+
+#[test]
+fn appearance_and_about_are_pinned_below_the_main_pages_in_the_sidebar() {
+    let mut harness = harness(Page::Shortcuts, WIDE);
+    harness.run();
+    harness.get_by_role_and_label(Role::TabList, "Pages");
+    harness.get_by_role_and_label(Role::TabList, "App");
+    let last_main = harness.get_by_role_and_label(Role::Tab, "General").rect();
+    let appearance = harness
+        .get_by_role_and_label(Role::Tab, "Appearance")
+        .rect();
+    let about = harness.get_by_role_and_label(Role::Tab, "About").rect();
+    assert!(
+        appearance.top() > last_main.bottom() + 20.0,
+        "Appearance ({appearance:?}) should be pinned below General ({last_main:?})"
+    );
+    assert!(
+        about.top() >= appearance.bottom(),
+        "About ({about:?}) should sit below Appearance ({appearance:?})"
+    );
+}
