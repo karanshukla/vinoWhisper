@@ -185,11 +185,11 @@ impl Language {
 /// The speech model the server loads (config.MODELS), picked in the settings window.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum SpeechModel {
-    #[default]
     #[serde(rename = "whisper-small")]
     Whisper,
     #[serde(rename = "canary-1b-v2")]
     Canary,
+    #[default]
     #[serde(rename = "cohere-transcribe-2.0-nano")]
     Cohere,
 }
@@ -246,7 +246,21 @@ impl SpeechModel {
     pub fn installed(self) -> bool {
         self.export_dirs()
             .iter()
-            .any(|name| has_xml(&data_home().join("vinowhisper/models").join(name)))
+            .any(|name| has_xml(&models_dir().join(name)))
+    }
+
+    /// What runs when no model is saved, like config.default_model
+    /// (pinned by `tests::an_exported_whisper_outranks_the_default`).
+    fn unsaved(models: &Path) -> SpeechModel {
+        let whisper = SpeechModel::Whisper.export_dirs().iter();
+        if whisper
+            .chain(&MULTILINGUAL_DIRS)
+            .any(|name| has_xml(&models.join(name)))
+        {
+            SpeechModel::Whisper
+        } else {
+            SpeechModel::default()
+        }
     }
 }
 
@@ -273,23 +287,27 @@ impl Speech {
     }
 
     pub fn load() -> Speech {
-        Self::load_from(&Self::path())
+        Self::load_from(&Self::path(), SpeechModel::unsaved(&models_dir()))
     }
 
-    pub fn load_from(path: &Path) -> Speech {
+    pub fn load_from(path: &Path, unsaved: SpeechModel) -> Speech {
+        let fallback = Speech {
+            model: unsaved,
+            ..Speech::default()
+        };
         let Ok(text) = std::fs::read_to_string(path) else {
-            return Speech::default();
+            return fallback;
         };
         // Field by field like config.load_language (pinned by
-        // `tests::an_unknown_model_is_whisper_and_keeps_the_language`,
+        // `tests::an_unknown_model_is_the_unsaved_one_and_keeps_the_language`,
         // `tests::a_language_the_model_lacks_is_english_like_the_server`).
         let Ok(serde_json::Value::Object(raw)) = serde_json::from_str(&text) else {
-            return Speech::default();
+            return fallback;
         };
         let model: SpeechModel = raw
             .get("model")
             .and_then(|v| serde_json::from_value(v.clone()).ok())
-            .unwrap_or_default();
+            .unwrap_or(unsaved);
         let language: Option<Language> = match raw.get("language") {
             None => Some(Language::En),
             Some(v) => serde_json::from_value(v.clone()).ok(),
@@ -607,11 +625,17 @@ pub fn transcripts_dir() -> PathBuf {
     data_home().join("vinowhisper/transcripts")
 }
 
+fn models_dir() -> PathBuf {
+    data_home().join("vinowhisper/models")
+}
+
+const MULTILINGUAL_DIRS: [&str; 2] = ["whisper-small-ov", "whisper-small-ov-stateful"];
+
 /// Whether the multilingual export exists, in either variant.
 pub fn multilingual_installed() -> bool {
-    ["whisper-small-ov", "whisper-small-ov-stateful"]
-        .into_iter()
-        .any(|name| has_xml(&data_home().join("vinowhisper/models").join(name)))
+    MULTILINGUAL_DIRS
+        .iter()
+        .any(|name| has_xml(&models_dir().join(name)))
 }
 
 fn has_xml(dir: &Path) -> bool {
@@ -1201,18 +1225,36 @@ mod tests {
                 .replace([' ', '\n'], ""),
             r#"{"language":"fr","task":"translate","model":"canary-1b-v2"}"#
         );
-        assert_eq!(Speech::load_from(&path), speech);
+        assert_eq!(Speech::load_from(&path, SpeechModel::default()), speech);
     }
 
     #[test]
-    fn a_file_from_before_canary_is_whisper() {
+    fn a_file_with_no_model_is_the_unsaved_one() {
         let path = scratch("speech-no-model");
         std::fs::write(&path, r#"{"language":"fr","task":"translate"}"#).unwrap();
-        assert_eq!(Speech::load_from(&path).model, SpeechModel::Whisper);
+        let whisper = Speech::load_from(&path, SpeechModel::Whisper);
+        assert_eq!(
+            (whisper.model, whisper.language, whisper.task),
+            (SpeechModel::Whisper, Language::Fr, Task::Translate)
+        );
+        let cohere = Speech::load_from(&path, SpeechModel::Cohere);
+        assert_eq!(cohere.model, SpeechModel::Cohere);
     }
 
     #[test]
-    fn an_unknown_model_is_whisper_and_keeps_the_language() {
+    fn an_exported_whisper_outranks_the_default() {
+        assert_eq!(SpeechModel::default(), SpeechModel::Cohere);
+        for name in ["whisper-small.en-ov-stateful", "whisper-small-ov"] {
+            let models = scratch(&format!("unsaved-{name}"));
+            assert_eq!(SpeechModel::unsaved(&models), SpeechModel::Cohere);
+            std::fs::create_dir_all(models.join(name)).unwrap();
+            std::fs::write(models.join(name).join("openvino_encoder_model.xml"), "").unwrap();
+            assert_eq!(SpeechModel::unsaved(&models), SpeechModel::Whisper);
+        }
+    }
+
+    #[test]
+    fn an_unknown_model_is_the_unsaved_one_and_keeps_the_language() {
         let path = scratch("speech-unknown-model");
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(
@@ -1220,7 +1262,7 @@ mod tests {
             r#"{"language":"de","task":"transcribe","model":"parakeet"}"#,
         )
         .unwrap();
-        let speech = Speech::load_from(&path);
+        let speech = Speech::load_from(&path, SpeechModel::Whisper);
         assert_eq!(
             (speech.model, speech.language),
             (SpeechModel::Whisper, Language::De)
@@ -1232,17 +1274,26 @@ mod tests {
         let path = scratch("speech-model-language");
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(&path, r#"{"language":"it","model":"whisper-small"}"#).unwrap();
-        assert_eq!(Speech::load_from(&path), Speech::default());
+        assert_eq!(
+            Speech::load_from(&path, SpeechModel::default()),
+            Speech {
+                model: SpeechModel::Whisper,
+                ..Speech::default()
+            }
+        );
         std::fs::write(&path, r#"{"language":"auto","model":"canary-1b-v2"}"#).unwrap();
         assert_eq!(
-            Speech::load_from(&path),
+            Speech::load_from(&path, SpeechModel::default()),
             Speech {
                 model: SpeechModel::Canary,
                 ..Speech::default()
             }
         );
         std::fs::write(&path, r#"{"language":"it","model":"canary-1b-v2"}"#).unwrap();
-        assert_eq!(Speech::load_from(&path).language, Language::It);
+        assert_eq!(
+            Speech::load_from(&path, SpeechModel::default()).language,
+            Language::It
+        );
     }
 
     #[test]
@@ -1294,18 +1345,27 @@ mod tests {
         kept.save_to(&path).unwrap();
         let text = std::fs::read_to_string(&path).unwrap();
         assert!(text.contains(r#""cohere-transcribe-2.0-nano""#), "{text}");
-        assert_eq!(Speech::load_from(&path), kept);
+        assert_eq!(Speech::load_from(&path, SpeechModel::default()), kept);
     }
 
     #[test]
     fn speech_falls_back_to_english_like_the_server() {
         let path = scratch("speech-bad");
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        assert_eq!(Speech::load_from(&path), Speech::default());
+        assert_eq!(
+            Speech::load_from(&path, SpeechModel::default()),
+            Speech::default()
+        );
         std::fs::write(&path, r#"{"language": "xx"}"#).unwrap();
-        assert_eq!(Speech::load_from(&path), Speech::default());
+        assert_eq!(
+            Speech::load_from(&path, SpeechModel::default()),
+            Speech::default()
+        );
         std::fs::write(&path, r#"{"language": "en", "task": "translate"}"#).unwrap();
-        assert_eq!(Speech::load_from(&path), Speech::default());
+        assert_eq!(
+            Speech::load_from(&path, SpeechModel::default()),
+            Speech::default()
+        );
     }
 
     #[test]

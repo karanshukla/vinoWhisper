@@ -86,6 +86,7 @@ def test_npu_export_without_disable_stateful_is_a_failure(monkeypatch, model_dir
     assert "--variant npu" in result.detail
 
 
+@pytest.mark.usefixtures("whisper_default")
 def test_a_cpu_box_needs_the_stateful_export(monkeypatch, model_dirs):
     use_device(monkeypatch, "CPU")
     results = doctor._models()
@@ -263,6 +264,7 @@ def test_vocabulary_check_reports_absent():
     assert (result.status, result.detail) == (doctor.OK, "absent")
 
 
+@pytest.mark.usefixtures("whisper_default")
 def test_vocabulary_check_says_where_it_is_used(monkeypatch):
     config.VOCABULARY_FILE.write_text("Kubernetes\nvinoWhisper\n")
     monkeypatch.setattr(devices, "available", lambda: [devices.Device("CPU", "CPU")])
@@ -273,6 +275,7 @@ def test_vocabulary_check_says_where_it_is_used(monkeypatch):
     )
 
 
+@pytest.mark.usefixtures("whisper_default")
 def test_vocabulary_on_the_npu_says_it_only_corrects_spelling(monkeypatch):
     """The NPU pipeline refuses a decoder prompt, so the list is not given to Whisper
     there. Saying "given to dictation" would claim a decode that never happens."""
@@ -284,6 +287,7 @@ def test_vocabulary_on_the_npu_says_it_only_corrects_spelling(monkeypatch):
     assert "NPU" in result.detail
 
 
+@pytest.mark.usefixtures("whisper_default")
 def test_vocabulary_on_the_npu_with_our_export_is_given_to_dictation(monkeypatch):
     """#178: our own decode loop takes the prompt where WhisperPipeline refuses it."""
     config.VOCABULARY_FILE.write_text("Kubernetes\n")
@@ -413,3 +417,11 @@ def test_openvino_version_supports_dunder_version_without_VERSION(monkeypatch):
         (doctor.OK, "openvino", "2026.5.1"),
         (doctor.OK, "openvino-genai", "2026.5.1.0"),
     ]
+
+
+def test_no_whisper_export_is_needed_to_run_another_model(model_dirs, monkeypatch):
+    monkeypatch.setattr(devices, "available", lambda: [devices.Device("NPU", "NPU")])
+    config.save_language("en", "transcribe", config.LANGUAGE_FILE, model=config.COHERE_MODEL)
+    assert doctor.FAIL not in {result.status for result in doctor._models()}
+    config.save_language("en", "transcribe", config.LANGUAGE_FILE, model=config.WHISPER_MODEL)
+    assert find(doctor._models(), "model (npu)").status == doctor.FAIL

@@ -39,7 +39,7 @@ pip install vinowhisper
 vinowhisper-setup
 ```
 
-To install the export extra up front using PyTorch's CPU wheel index (avoiding CUDA wheels):
+The default model needs no export. To run Whisper, install the export extra up front using PyTorch's CPU wheel index (avoiding CUDA wheels):
 
 ```bash
 pip install --extra-index-url https://download.pytorch.org/whl/cpu 'vinowhisper[export]'
@@ -91,7 +91,7 @@ sha256sum -c vinowhisper-x86_64.flatpak.sha256
 flatpak install --user vinowhisper-x86_64.flatpak
 ```
 
-Then export Whisper once (creates an export venv under `~/.var/app/io.github.karanshukla.vinowhisper/data/vinowhisper/export-env`, safe to delete afterward), or open **vinoWhisper** and download Canary 1B v2 under Settings → Speech:
+Then run setup once to download Cohere Transcribe 2 Nano (452 MB), or open **vinoWhisper** and download it under Settings → Speech. Adding `--model whisper-small` exports Whisper instead, which creates an export venv under `~/.var/app/io.github.karanshukla.vinowhisper/data/vinowhisper/export-env` that is safe to delete afterward.
 
 ```bash
 flatpak run --command=vinowhisper-setup io.github.karanshukla.vinowhisper

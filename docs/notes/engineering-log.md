@@ -1133,6 +1133,19 @@ every run, so the 0.5 s minimum hop, not the decode, was setting the pace.
   median cycle is 0.34 s, so captions there will decode mostly back to back. One reader, one run each,
   and the 0.5 s run overlapped some light compiling.
 
+## Cohere is the default for new installs, 2026-12-30
+
+- **Why:** mean decode 0.29 s against Whisper's 0.66 s on the NPU, a tie on stitched WER (5.2% and 4.8%, one
+  reader), 11 languages, and a 452 MB download with no torch or optimum export. Karan prefers it in daily use.
+- **Without an NPU it is not a regression worth a second default.** A cycle is 0.34 s on the CPU. On the Xe3 iGPU
+  it is 1.09 s, against 0.95 s for Whisper (measured separately, so read them as close, not ranked).
+- **A Whisper export on disk outranks the default when no model is saved** (`config.default_model`,
+  `SpeechModel::unsaved`). Setup and the tray write `language.json` only for an explicit choice, so older
+  installs often have no file, and one from before Canary has no model in it.
+- **What new installs lose:** translation into English, and vocabulary prompting during dictation (the list still
+  corrects spelling). `vinowhisper-setup --task translate` alone is now an error that names the models that can.
+- The doctor failed any machine with no Whisper export, whatever model it ran. It now does so only for Whisper.
+
 ## Known gotchas
 
 - **NPU static-pipeline requirement, three real bugs found getting there.**

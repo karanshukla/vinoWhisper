@@ -243,6 +243,7 @@ def _models() -> list[Result]:
     except devices.DeviceError:
         needed_kind = "NPU"
 
+    whisper = config.load_language()[2] == config.WHISPER_MODEL
     results = []
     # (pinned by `test_doctor.py::test_the_multilingual_export_is_checked_only_once_it_exists`)
     for multilingual in (False, True):
@@ -254,7 +255,7 @@ def _models() -> list[Result]:
             ("NPU", "npu", npu_dir),
             ("CPU/GPU", "stateful", stateful_dir),
         ):
-            results += _model(kind, variant, directory, needed_kind, multilingual)
+            results += _model(kind, variant, directory, needed_kind, multilingual, whisper)
     return results
 
 
@@ -277,17 +278,22 @@ def _speech_model() -> list[Result]:
                 FAIL,
                 label,
                 f"{summary} is selected, but {directory} is missing {', '.join(missing)}; run "
-                f"{config.export_command(variant, model=model)}, or pick Whisper in Settings",
+                f"{config.export_command(variant, model=model)}, or pick another model in Settings",
             )
         ]
     return [Result(OK, label, f"{summary}, {directory} for {kind}")]
 
 
 def _model(
-    kind: str, variant: str, directory: Path, needed_kind: str, multilingual: bool
+    kind: str,
+    variant: str,
+    directory: Path,
+    needed_kind: str,
+    multilingual: bool,
+    whisper: bool,
 ) -> list[Result]:
     required = (needed_kind == "NPU") if kind == "NPU" else (needed_kind != "NPU")
-    required = required and not multilingual
+    required = required and whisper and not multilingual
     label = f"model ({variant}{', multilingual' if multilingual else ''})"
     if not directory.is_dir():
         return [
@@ -298,7 +304,7 @@ def _model(
                 + (
                     f"; run {config.export_command(variant, multilingual)}"
                     if required
-                    else " (only needed if you run on this device class)"
+                    else " (only needed to run Whisper on this device class)"
                 ),
             )
         ]

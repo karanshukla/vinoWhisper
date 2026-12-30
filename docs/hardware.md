@@ -45,7 +45,7 @@ NPU and CPU/GPU exports are not interchangeable:
 
 Because `optimum` writes a full intermediate copy to `$TMPDIR` (and `/tmp` is often RAM-backed `tmpfs`), `convert_model.sh` and `vinowhisper-setup` point `TMPDIR` at `~/.cache/vinowhisper/export-tmp/` on disk and run under a `systemd-run` memory cap when available.
 
-`whisper-small.en` is the default because `base.en` and `tiny.en` mishear words more frequently and `tiny.en` tends to loop. Multilingual `whisper-small` is stored in separate directories alongside the English export.
+These are only needed to run Whisper; Cohere, the default, is one download for every device ([models.md](models.md)). `whisper-small.en` is the Whisper size used because `base.en` and `tiny.en` mishear words more frequently and `tiny.en` tends to loop. Multilingual `whisper-small` is stored in separate directories alongside the English export.
 
 ## When the GPU doesn't show up
 

@@ -7,6 +7,17 @@ impl SettingsWindow {
         !matches!(&state.status, Some(Ok(status)) if !status.present)
     }
 
+    // What a deleted model hands over to, if anything else is on disk.
+    fn next_model(&self, gone: SpeechModel) -> Option<SpeechModel> {
+        [
+            SpeechModel::Whisper,
+            SpeechModel::Cohere,
+            SpeechModel::Canary,
+        ]
+        .into_iter()
+        .find(|model| *model != gone && self.installed(*model))
+    }
+
     pub(super) fn installed(&self, model: SpeechModel) -> bool {
         self.prebuilt(model)
             .map_or_else(|| self.whisper_present(), Prebuilt::present)
@@ -21,24 +32,21 @@ impl SettingsWindow {
     }
 
     // (pinned by `window::tests::deleting_the_canary_in_use_goes_back_to_whisper`,
-    // `window::tests::deleting_canary_with_no_whisper_export_says_everything_stays_off`)
+    // `window::tests::deleting_the_last_model_says_everything_stays_off`)
     pub(super) fn forget_prebuilt(&mut self, model: SpeechModel) -> bool {
         if self.speech.model != model {
             return false;
         }
+        let next = self.next_model(model);
         self.speech = Speech {
-            model: SpeechModel::Whisper,
+            model: next.unwrap_or_default(),
             ..self.speech
         }
         .normalised();
         let name = short_name(model);
-        self.speech_note = Some(if self.whisper_present() {
-            format!("Deleted {name}. Switched back to Whisper.")
-        } else {
-            format!(
-                "Deleted {name}. No speech model is installed. Run vinowhisper-setup to export \
-                 Whisper."
-            )
+        self.speech_note = Some(match next {
+            Some(next) => format!("Deleted {name}. Switched to {}.", short_name(next)),
+            None => format!("Deleted {name}. No speech model is installed. Download one below."),
         });
         true
     }
@@ -76,7 +84,8 @@ impl SettingsWindow {
         self.multilingual = false;
         if self.speech.model == SpeechModel::Whisper {
             self.speech_note = Some(
-                "Deleted Whisper. Captions and dictation are off until you run vinowhisper-setup."
+                "Deleted Whisper. Captions and dictation are off until you pick or download another \
+                 model."
                     .into(),
             );
         }
@@ -157,12 +166,15 @@ impl SettingsWindow {
                     let name = short_name(model);
                     if self.speech.model != model {
                         format!("Deletes {name} ({on_disk}).")
-                    } else if self.whisper_present() {
-                        format!("Deletes {name} ({on_disk}) and switches back to Whisper.")
+                    } else if let Some(next) = self.next_model(model) {
+                        format!(
+                            "Deletes {name} ({on_disk}) and switches to {}.",
+                            short_name(next)
+                        )
                     } else {
                         format!(
                             "Deletes {name} ({on_disk}). Captions and dictation will stop until \
-                             you run vinowhisper-setup."
+                             you download a model."
                         )
                     }
                 }
@@ -271,10 +283,10 @@ impl SettingsWindow {
             let confirm = self.confirm_delete_whisper;
             let help = match (confirm, in_use) {
                 (false, _) if status.present => String::new(),
-                (false, _) => "Export with vinowhisper-setup.".to_owned(),
+                (false, _) => "Export with vinowhisper-setup --model whisper-small.".to_owned(),
                 (true, true) => format!(
                     "Deletes Whisper exports and source ({all}). Captions and dictation will stop \
-                     until you run vinowhisper-setup."
+                     until you pick or download another model."
                 ),
                 (true, false) => format!(
                     "Deletes Whisper exports and source ({all}). {} will keep running.",

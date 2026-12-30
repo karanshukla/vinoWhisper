@@ -57,7 +57,8 @@ DEFAULT_TASK = "transcribe"
 WHISPER_MODEL = "whisper-small"
 CANARY_MODEL = "canary-1b-v2"
 COHERE_MODEL = "cohere-transcribe-2.0-nano"
-DEFAULT_MODEL = WHISPER_MODEL
+# What a new install sets up; default_model() is what a machine with no saved choice runs.
+DEFAULT_MODEL = COHERE_MODEL
 
 
 MIN_HOP_S = 0.5
@@ -145,7 +146,18 @@ MODELS = (WHISPER_MODEL, *PREBUILT_MODELS)
 CANARY_AUTO_SOURCE = "fr"
 
 
-def languages(model: str = DEFAULT_MODEL) -> tuple[str, ...]:
+def default_model() -> str:
+    # (pinned by `test_languages.py::test_characterization_an_exported_whisper_outranks_the_default`)
+    exports = (
+        MODEL_DIR,
+        STATEFUL_MODEL_DIR,
+        MULTILINGUAL_MODEL_DIR,
+        MULTILINGUAL_STATEFUL_MODEL_DIR,
+    )
+    return WHISPER_MODEL if any(any(d.glob("*.xml")) for d in exports) else DEFAULT_MODEL
+
+
+def languages(model: str = WHISPER_MODEL) -> tuple[str, ...]:
     prebuilt = PREBUILT_MODELS.get(model)
     return (AUTO_LANGUAGE, *(prebuilt.languages if prebuilt else LANGUAGES))
 
@@ -170,7 +182,7 @@ def min_hop_s(model: str) -> float:
     return prebuilt.min_hop_s if prebuilt else MIN_HOP_S
 
 
-def check_language(language: str, task: str, model: str = DEFAULT_MODEL) -> None:
+def check_language(language: str, task: str, model: str = WHISPER_MODEL) -> None:
     if model not in MODELS:
         raise ValueError(f"model must be one of {', '.join(MODELS)}, got {model!r}")
     allowed = languages(model)
@@ -211,12 +223,12 @@ def load_language(path: Path | None = None) -> tuple[str, str, str]:
 
     try:
         raw = json.loads((path or LANGUAGE_FILE).read_text(encoding="utf-8"))
-        model = str(raw.get("model", DEFAULT_MODEL))
+        model = str(raw.get("model", ""))
     except (OSError, ValueError, AttributeError):
         # (pinned by `test_languages.py::test_a_missing_or_bad_language_file_means_english_not_a_dead_server`)
-        return DEFAULT_LANGUAGE, DEFAULT_TASK, DEFAULT_MODEL
+        return DEFAULT_LANGUAGE, DEFAULT_TASK, default_model()
     # (pinned by `test_canary.py::test_a_bad_choice_falls_back_without_losing_the_model`)
-    model = model if model in MODELS else DEFAULT_MODEL
+    model = model if model in MODELS else default_model()
     try:
         language = str(raw.get("language", DEFAULT_LANGUAGE))
         task = str(raw.get("task", DEFAULT_TASK))
@@ -227,7 +239,7 @@ def load_language(path: Path | None = None) -> tuple[str, str, str]:
 
 
 def save_language(
-    language: str, task: str, path: Path | None = None, *, model: str = DEFAULT_MODEL
+    language: str, task: str, path: Path | None = None, *, model: str = WHISPER_MODEL
 ) -> None:
     from . import atomic
 
@@ -269,7 +281,7 @@ def served_model_id(model: str, language: str, task: str) -> str:
     return model_id(is_multilingual(language or DEFAULT_LANGUAGE, task or DEFAULT_TASK))
 
 
-def model_dir(device_kind: str, multilingual: bool = False, model: str = DEFAULT_MODEL) -> Path:
+def model_dir(device_kind: str, multilingual: bool = False, model: str = WHISPER_MODEL) -> Path:
     npu = device_kind.upper() == "NPU"
     if model in PREBUILT_MODELS:
         return PREBUILT_MODELS[model].directory(device_kind)
@@ -422,7 +434,7 @@ CONVERT_SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "convert_m
 EXPORT_TMP_ROOT = _cache_home() / "vinowhisper/export-tmp"
 
 
-def export_command(variant: str, multilingual: bool = False, model: str = DEFAULT_MODEL) -> str:
+def export_command(variant: str, multilingual: bool = False, model: str = WHISPER_MODEL) -> str:
     prebuilt = PREBUILT_MODELS.get(model)
     if prebuilt is not None:
         script = prebuilt.export_script
@@ -434,4 +446,5 @@ def export_command(variant: str, multilingual: bool = False, model: str = DEFAUL
     if CONVERT_SCRIPT.is_file():
         extra = f" --model {MULTILINGUAL_MODEL_ID}" if multilingual else ""
         return f"./scripts/convert_model.sh --variant {variant}{extra}"
-    return "vinowhisper-setup --language auto" if multilingual else "vinowhisper-setup"
+    setup = f"vinowhisper-setup --model {WHISPER_MODEL}"
+    return f"{setup} --language auto" if multilingual else setup
