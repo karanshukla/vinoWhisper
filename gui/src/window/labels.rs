@@ -120,7 +120,9 @@ pub(super) fn model_switch_note(wanted: Speech, got: Speech) -> Option<String> {
 
 pub(super) fn model_help(model: SpeechModel, installed: bool) -> &'static str {
     match (model, installed) {
-        (SpeechModel::Whisper, false) => "Not installed. Run vinowhisper-setup to export it.",
+        (SpeechModel::Whisper, false) => {
+            "Not installed. Run vinowhisper-setup --model whisper-small to export it."
+        }
         (SpeechModel::Whisper, true) => "5 languages, English translation. Best for English.",
         (SpeechModel::Canary, true) => "25 European languages, translates to English.",
         (SpeechModel::Canary, false) => "Not downloaded. Download it below to use Canary.",

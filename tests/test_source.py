@@ -138,6 +138,7 @@ def test_an_unpinned_model_is_its_own_exit_code(tmp_path, monkeypatch):
     assert source.main(["--model", "someone/else"]) == source.EXIT_UNPINNED
 
 
+@pytest.mark.usefixtures("whisper_default")
 def test_the_export_reads_the_checked_snapshot_offline(monkeypatch, tmp_path, capsys):
     cpu = wizard.devices.Device(name="CPU", kind="CPU", full_name="fake")
     monkeypatch.setattr(wizard.devices, "available", lambda: [cpu])

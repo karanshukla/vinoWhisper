@@ -1,14 +1,14 @@
 # Speech models
 
-vinoWhisper defaults to Whisper small and also supports NVIDIA's [Canary 1B v2](https://huggingface.co/nvidia/canary-1b-v2) and Cohere's [Transcribe 2 Nano](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano). Select a model under **Settings → Speech → Speech model** or pass `--model whisper-small|canary-1b-v2|cohere-transcribe-2.0-nano` to `vinowhisper-server`. The choice lives in `~/.config/vinowhisper/language.json`; switching restarts the server.
+New installs use Cohere's [Transcribe 2 Nano](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano). Whisper small and NVIDIA's [Canary 1B v2](https://huggingface.co/nvidia/canary-1b-v2) are also supported. Select a model under **Settings → Speech → Speech model** or pass `--model whisper-small|canary-1b-v2|cohere-transcribe-2.0-nano` to `vinowhisper-server`. The choice lives in `~/.config/vinowhisper/language.json`; switching restarts the server. If no model has been saved there and a Whisper export is on disk, Whisper is used, so upgrading doesn't change the model you run.
 
-Cohere is the fastest of the three on the NPU and close to Whisper on English. Whisper is the most accurate on stitched English captions. Canary supports the most European languages and is the strongest at translating into English. Cohere can't translate.
+Cohere is the fastest of the three on the NPU and close to Whisper on English. Whisper is the most accurate on stitched English captions. Canary supports the most European languages and is the strongest at translating into English. Cohere can't translate, and it doesn't use your vocabulary list while decoding, only to correct spelling afterwards. For either, use `vinowhisper-setup --model whisper-small`.
 
 | Feature | Whisper small(.en) | Canary 1B v2 | Cohere Transcribe 2 Nano |
 |---|---|---|---|
 | Languages | `en`, `fr`, `de`, `es`, `auto` | 25 European languages (`auto` translates to English only) | `en`, `nl`, `fr`, `de`, `el`, `it`, `ko`, `pl`, `pt`, `es`, `vi`, `auto` |
 | Translation | Into English | Into English (`en → X` disabled) | None |
-| Installation | `convert_model.sh` | Settings → Speech, `vinowhisper-canary model fetch`, or `uv run scripts/export_canary.py` | Settings → Speech or `vinowhisper-cohere model fetch` |
+| Installation | `vinowhisper-setup --model whisper-small` | Settings → Speech, `vinowhisper-canary model fetch`, or `uv run scripts/export_canary.py` | Settings → Speech or `vinowhisper-cohere model fetch` |
 | Download | Exported locally | 972 MB (NPU) | 452 MB |
 | License | MIT | CC-BY-4.0 | Apache 2.0 |
 
@@ -21,15 +21,15 @@ Measured on the Wildcat Lake NPU with 12 s windows (Cohere on 2026-12-29; the ot
 
 ## Downloading and deleting models
 
-- **Canary:** Download via **Settings → Speech**, `vinowhisper-setup --model canary-1b-v2`, or `vinowhisper-canary model status|fetch|delete` (outputs JSON lines). Fetches pinned INT8 exports for NPU ([arankays/canary-1b-v2-int8-ov](https://huggingface.co/arankays/canary-1b-v2-int8-ov)) or fp16 exports for CPU/GPU ([arankays/canary-1b-v2-fp16-ov](https://huggingface.co/arankays/canary-1b-v2-fp16-ov)), verified against `vinowhisper/canary_model.json`. Deleting Canary while active switches back to Whisper.
-- **Cohere:** Download via **Settings → Speech**, `vinowhisper-setup --model cohere-transcribe-2.0-nano`, or `vinowhisper-cohere model status|fetch|delete`. Every device uses the same INT8 export ([arankays/cohere-transcribe-2.0-nano-int8-ov](https://huggingface.co/arankays/cohere-transcribe-2.0-nano-int8-ov)), verified against `vinowhisper/cohere_model.json`.
+- **Canary:** Download via **Settings → Speech**, `vinowhisper-setup --model canary-1b-v2`, or `vinowhisper-canary model status|fetch|delete` (outputs JSON lines). Fetches pinned INT8 exports for NPU ([arankays/canary-1b-v2-int8-ov](https://huggingface.co/arankays/canary-1b-v2-int8-ov)) or fp16 exports for CPU/GPU ([arankays/canary-1b-v2-fp16-ov](https://huggingface.co/arankays/canary-1b-v2-fp16-ov)), verified against `vinowhisper/canary_model.json`. Deleting the model in use switches to another installed one.
+- **Cohere:** Download via **Settings → Speech**, `vinowhisper-setup` (add `--model cohere-transcribe-2.0-nano` if another model is already set up), or `vinowhisper-cohere model status|fetch|delete`. Every device uses the same INT8 export ([arankays/cohere-transcribe-2.0-nano-int8-ov](https://huggingface.co/arankays/cohere-transcribe-2.0-nano-int8-ov)), verified against `vinowhisper/cohere_model.json`.
 - **Whisper:** **Settings → Speech → Whisper small** (or `vinowhisper-whisper model status|delete|delete-source`) manages the Whisper exports, step exports, and source download. Deleting the source leaves active models working; deleting Whisper stops the server if Whisper is selected. Silero VAD is shared by all models and removed only on uninstall.
 
 ## Other languages
 
-French, German, and Spanish work offline with Whisper's multilingual `whisper-small` model (`vinowhisper-setup --language fr`, or switch **Language** and **Translate to English** in the tray menu). `en` keeps `whisper-small.en`.
+Cohere covers its 11 languages with one download (`vinowhisper-setup --language fr`). With Whisper, French, German, and Spanish need the multilingual `whisper-small` model (`vinowhisper-setup --model whisper-small --language fr`, or switch **Language** and **Translate to English** in the tray menu). `en` keeps `whisper-small.en`.
 
-- `--task translate` translates supported languages into English (translating into other languages is not supported).
+- `--task translate` translates supported languages into English with Whisper or Canary (translating into other languages is not supported).
 - `--language auto` detects language per window; name the language when known to avoid mid-caption flips.
 
 ## Detect automatically

@@ -22,13 +22,13 @@ Use **Check for updates** under Settings → About, or run `vinowhisper-upgrade`
 curl -fsSL https://raw.githubusercontent.com/karanshukla/vinoWhisper/main/scripts/install.sh | bash
 ```
 
-This checks out the latest `vX.Y.Z` release tag (`--ref main` for unreleased code), runs `uv sync --locked`, symlinks CLIs and bash completions into `~/.local/`, and runs `vinowhisper-setup` (`--yes` accepts all prompts; `--dry-run` prints without running). It builds the overlay and settings window with Cargo, or skips them if Cargo is missing or you pass `--no-gui`.
+This checks out the latest `vX.Y.Z` release tag (`--ref main` for unreleased code), runs `uv sync --locked` (keeping the Whisper export tools if they are already installed), symlinks CLIs and bash completions into `~/.local/`, and runs `vinowhisper-setup` (`--yes` accepts all prompts; `--dry-run` prints without running). It builds the overlay and settings window with Cargo, or skips them if Cargo is missing or you pass `--no-gui`.
 
 To clone and run manually:
 
 ```bash
 git clone https://github.com/karanshukla/vinoWhisper && cd vinoWhisper
-uv sync --extra export
+uv sync
 uv run vinowhisper-setup
 ```
 
@@ -39,7 +39,7 @@ pip install vinowhisper
 vinowhisper-setup
 ```
 
-To install the export extra up front using PyTorch's CPU wheel index (avoiding CUDA wheels):
+The default model needs no export. To run Whisper, install the export extra up front using PyTorch's CPU wheel index (avoiding CUDA wheels):
 
 ```bash
 pip install --extra-index-url https://download.pytorch.org/whl/cpu 'vinowhisper[export]'
@@ -91,7 +91,7 @@ sha256sum -c vinowhisper-x86_64.flatpak.sha256
 flatpak install --user vinowhisper-x86_64.flatpak
 ```
 
-Then export Whisper once (creates an export venv under `~/.var/app/io.github.karanshukla.vinowhisper/data/vinowhisper/export-env`, safe to delete afterward), or open **vinoWhisper** and download Canary 1B v2 under Settings → Speech:
+Then run setup once to download Cohere Transcribe 2 Nano (452 MB), or open **vinoWhisper** and download it under Settings → Speech. Adding `--model whisper-small` exports Whisper instead, which creates an export venv under `~/.var/app/io.github.karanshukla.vinowhisper/data/vinowhisper/export-env` that is safe to delete afterward.
 
 ```bash
 flatpak run --command=vinowhisper-setup io.github.karanshukla.vinowhisper

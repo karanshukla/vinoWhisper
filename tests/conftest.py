@@ -55,8 +55,24 @@ def no_real_cleanup_settings(monkeypatch, tmp_path):
 
 @pytest.fixture(autouse=True)
 def no_real_language_settings(monkeypatch, tmp_path):
-    """The saved language picks the model and export; a test must never see the user's."""
+    """The saved language picks the model and export; a test must never see the user's.
+
+    Nor their Whisper exports, which decide the model when nothing is saved.
+    """
     monkeypatch.setattr(config, "LANGUAGE_FILE", tmp_path / "no-language.json")
+    for name in (
+        "MODEL_DIR",
+        "STATEFUL_MODEL_DIR",
+        "MULTILINGUAL_MODEL_DIR",
+        "MULTILINGUAL_STATEFUL_MODEL_DIR",
+    ):
+        monkeypatch.setattr(config, name, tmp_path / "no-models" / getattr(config, name).name)
+
+
+@pytest.fixture
+def whisper_default(monkeypatch):
+    """For tests of the Whisper export, which only a machine running Whisper needs."""
+    monkeypatch.setattr(config, "DEFAULT_MODEL", config.WHISPER_MODEL)
 
 
 @pytest.fixture(autouse=True)

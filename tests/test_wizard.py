@@ -101,8 +101,8 @@ def test_a_wheel_install_names_the_wizard_instead(monkeypatch, tmp_path):
     monkeypatch.setattr(config, "CONVERT_SCRIPT", tmp_path / "not-here.sh")
     # No --variant: the wizard picks it from the device it finds, so naming a
     # flag it does not take would be worse than naming none.
-    assert config.export_command("npu") == "vinowhisper-setup"
-    assert config.export_command("stateful") == "vinowhisper-setup"
+    assert config.export_command("npu") == "vinowhisper-setup --model whisper-small"
+    assert config.export_command("stateful") == "vinowhisper-setup --model whisper-small"
 
 
 # --- export check ------------------------------------------------------
@@ -279,6 +279,7 @@ def test_an_explicit_device_is_saved_and_a_plain_run_keeps_it(monkeypatch):
     assert config.load_device() == "GPU"
 
 
+@pytest.mark.usefixtures("whisper_default")
 def test_setup_says_when_it_exports_for_another_device_than_the_picked_one(monkeypatch):
     said: list[str] = []
     monkeypatch.setattr(wizard.Wizard, "say", lambda self, text="": said.append(text))
@@ -1052,14 +1053,14 @@ def _model_fakes(
     monkeypatch.setattr(
         config,
         "model_dir",
-        lambda device_kind, multilingual=False, model=config.DEFAULT_MODEL: (
+        lambda device_kind, multilingual=False, model=config.WHISPER_MODEL: (
             tmp_path / ("npu-export" if device_kind == "NPU" else "stateful-export")
         ),
     )
     monkeypatch.setattr(
         config,
         "export_command",
-        lambda variant, multilingual=False, model=config.DEFAULT_MODEL: f"EXPORT {variant}",
+        lambda variant, multilingual=False, model=config.WHISPER_MODEL: f"EXPORT {variant}",
     )
     monkeypatch.setattr(config, "EXPORT_TMP_ROOT", tmp_path / "export-tmp")
     monkeypatch.setattr(wizard.model_source, "SOURCE_ROOT", wizard.Path("/src"))
@@ -1130,6 +1131,7 @@ def _export_argv(variant="npu"):
     ]
 
 
+@pytest.mark.usefixtures("whisper_default")
 def test_check_model_with_an_export_already_there_only_verifies_it(
     monkeypatch, tmp_path, transcript
 ):
@@ -1146,6 +1148,7 @@ def test_check_model_with_an_export_already_there_only_verifies_it(
     ]
 
 
+@pytest.mark.usefixtures("whisper_default")
 def test_check_model_on_a_gpu_wants_the_stateful_export(monkeypatch, tmp_path, transcript):
     _model_fakes(monkeypatch, transcript, tmp_path, kind="GPU", present=True)
     assert transcript.play(wizard.Wizard(assume_yes=True).check_model) == [
@@ -1164,6 +1167,7 @@ def test_check_model_on_a_gpu_wants_the_stateful_export(monkeypatch, tmp_path, t
     ]
 
 
+@pytest.mark.usefixtures("whisper_default")
 def test_check_model_downloads_and_exports_on_yes_then_verifies(monkeypatch, tmp_path, transcript):
     _model_fakes(monkeypatch, transcript, tmp_path)
     assert transcript.play(wizard.Wizard(assume_yes=True).check_model) == [
@@ -1183,6 +1187,7 @@ def test_check_model_downloads_and_exports_on_yes_then_verifies(monkeypatch, tmp
     ]
 
 
+@pytest.mark.usefixtures("whisper_default")
 def test_check_model_downloads_nothing_on_no_and_names_the_command(
     monkeypatch, tmp_path, transcript
 ):
@@ -1197,6 +1202,7 @@ def test_check_model_downloads_nothing_on_no_and_names_the_command(
     assert not any(entry[0] in ("fetch", "export") for entry in played)
 
 
+@pytest.mark.usefixtures("whisper_default")
 def test_check_model_when_the_device_is_unusable_plans_for_the_npu(
     monkeypatch, tmp_path, transcript
 ):
@@ -1207,6 +1213,7 @@ def test_check_model_when_the_device_is_unusable_plans_for_the_npu(
     assert played[-1] == ("outcome", None, "run EXPORT npu when ready")
 
 
+@pytest.mark.usefixtures("whisper_default")
 def test_check_model_offers_the_export_extra_and_goes_on_once_it_is_installed(
     monkeypatch, tmp_path, transcript
 ):
@@ -1225,6 +1232,7 @@ def test_check_model_offers_the_export_extra_and_goes_on_once_it_is_installed(
     assert played[-1] == ("outcome", True, "exported to <tmp>/npu-export, digests verified")
 
 
+@pytest.mark.usefixtures("whisper_default")
 def test_check_model_stops_at_the_export_extra_when_it_is_declined(
     monkeypatch, tmp_path, transcript
 ):
@@ -1239,6 +1247,7 @@ def test_check_model_stops_at_the_export_extra_when_it_is_declined(
     ]
 
 
+@pytest.mark.usefixtures("whisper_default")
 def test_check_model_fails_when_optimum_is_still_missing_after_the_extra(
     monkeypatch, tmp_path, transcript
 ):
@@ -1250,6 +1259,7 @@ def test_check_model_fails_when_optimum_is_still_missing_after_the_extra(
     ]
 
 
+@pytest.mark.usefixtures("whisper_default")
 def test_check_model_fails_when_no_source_is_pinned_before_it_asks_anything(
     monkeypatch, tmp_path, transcript
 ):
@@ -1264,6 +1274,7 @@ def test_check_model_fails_when_no_source_is_pinned_before_it_asks_anything(
     ]
 
 
+@pytest.mark.usefixtures("whisper_default")
 def test_check_model_fails_on_a_source_that_does_not_verify(monkeypatch, tmp_path, transcript):
     _model_fakes(
         monkeypatch,
@@ -1279,6 +1290,7 @@ def test_check_model_fails_on_a_source_that_does_not_verify(monkeypatch, tmp_pat
     ]
 
 
+@pytest.mark.usefixtures("whisper_default")
 def test_check_model_defers_a_download_that_broke_off_and_never_exports(
     monkeypatch, tmp_path, transcript
 ):
@@ -1290,6 +1302,7 @@ def test_check_model_defers_a_download_that_broke_off_and_never_exports(
     assert not any(entry[0] == "export" for entry in played)
 
 
+@pytest.mark.usefixtures("whisper_default")
 def test_check_model_defers_to_the_command_when_the_export_itself_fails(
     monkeypatch, tmp_path, transcript
 ):
@@ -1302,6 +1315,7 @@ def test_check_model_defers_to_the_command_when_the_export_itself_fails(
     assert not any(entry[0] == "check_digests" for entry in played)
 
 
+@pytest.mark.usefixtures("whisper_default")
 def test_check_model_hands_a_prebuilt_choice_to_its_own_check(monkeypatch, tmp_path, transcript):
     _model_fakes(monkeypatch, transcript, tmp_path, kind="GPU")
 

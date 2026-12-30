@@ -357,7 +357,7 @@ def model_id_for(health: dict) -> str:
 
 def check_server(health: dict, model: str | None, language: str | None, task: str | None) -> None:
     running = {
-        "model": str(health.get("model") or config.DEFAULT_MODEL),
+        "model": str(health.get("model") or config.WHISPER_MODEL),
         "language": str(health.get("language") or config.DEFAULT_LANGUAGE),
         "task": str(health.get("task") or config.DEFAULT_TASK),
     }

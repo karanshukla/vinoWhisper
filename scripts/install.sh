@@ -194,9 +194,15 @@ main() {
     # --- environment ------------------------------------------------------
 
     say "Building the environment (uv sync)"
-    say "  This pulls the OpenVINO wheels; expect a few GB and a few minutes."
+    say "  This pulls the OpenVINO wheels; expect a few minutes."
+    # Only a Whisper export needs the export extra, and vinowhisper-setup offers it then.
+    # A plain sync would remove one already installed.
+    local extras=()
+    if [[ -x "$INSTALL_DIR/.venv/bin/optimum-cli" ]]; then
+        extras=(--extra export)
+    fi
     # --locked: install exactly what uv.lock pins, and fail rather than re-resolve.
-    run uv sync --locked --extra export --project "$INSTALL_DIR"
+    run uv sync --locked "${extras[@]}" --project "$INSTALL_DIR"
 
     # --- desktop overlay (optional) ----------------------------------------
 

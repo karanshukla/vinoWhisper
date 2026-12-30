@@ -231,6 +231,7 @@ def main_env(monkeypatch, tmp_path):
     sock.close()
 
 
+@pytest.mark.usefixtures("whisper_default")
 def test_main_serves_once_the_model_loads(monkeypatch, main_env, capsys):
     monkeypatch.setitem(server.TRANSCRIBERS, config.WHISPER_MODEL, Loader)
     assert server.main(["--device", "CPU"]) == 0
@@ -251,6 +252,7 @@ def test_main_fails_fast_when_the_socket_is_taken(monkeypatch, main_env, capsys)
     assert not FakeServer.served
 
 
+@pytest.mark.usefixtures("whisper_default")
 def test_main_reports_a_missing_device(monkeypatch, main_env, capsys):
     loader = type("L", (Loader,), {"select_error": devices.DeviceError("no NPU")})
     monkeypatch.setitem(server.TRANSCRIBERS, config.WHISPER_MODEL, loader)
@@ -259,6 +261,7 @@ def test_main_reports_a_missing_device(monkeypatch, main_env, capsys):
     assert not FakeServer.served
 
 
+@pytest.mark.usefixtures("whisper_default")
 def test_a_failed_load_names_how_to_clear_the_mark(monkeypatch, main_env, capsys):
     loader = type(
         "L",

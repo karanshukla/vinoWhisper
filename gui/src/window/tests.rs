@@ -10,6 +10,12 @@ const TALL_ENOUGH_FOR_THE_LAST_ROW: f32 = 1000.0;
 // At `WIDE`.
 const FIRST_ZOOM_THAT_FOLDS_THE_SIDEBAR: f32 = 1.5;
 
+const WHISPER: Speech = Speech {
+    language: Language::En,
+    task: Task::Transcribe,
+    model: SpeechModel::Whisper,
+};
+
 struct Under {
     window: SettingsWindow,
     styled: bool,
@@ -17,12 +23,8 @@ struct Under {
 }
 
 fn harness(page: Page, width: f32) -> Harness<'static, Under> {
-    let mut window = SettingsWindow::with(
-        Some(page),
-        Settings::default(),
-        Speech::default(),
-        Cleanup::default(),
-    );
+    let mut window =
+        SettingsWindow::with(Some(page), Settings::default(), WHISPER, Cleanup::default());
     window.multilingual = true;
     window.apps_data = std::env::temp_dir().join(format!(
         "vinowhisper-gui-test-{}-{:?}",
@@ -210,12 +212,7 @@ fn page_arguments_name_their_pages_and_the_window_still_opens_on_shortcuts() {
     for page in Page::ALL {
         assert!(Page::parse(&page.title().to_lowercase()) == Some(page));
     }
-    let window = SettingsWindow::with(
-        None,
-        Settings::default(),
-        Speech::default(),
-        Cleanup::default(),
-    );
+    let window = SettingsWindow::with(None, Settings::default(), WHISPER, Cleanup::default());
     assert!(window.page == Page::Shortcuts);
 }
 
@@ -594,7 +591,7 @@ fn whisper_in_use_confirms_its_delete_in_place_and_says_what_stops() {
     harness.run();
     assert!(harness.state().window.confirm_delete_whisper);
     harness.get_by_label_contains("Deletes Whisper exports and source (1.9 GB)");
-    harness.get_by_label_contains("will stop until you run vinowhisper-setup");
+    harness.get_by_label_contains("will stop until you pick or download another model");
     harness.get_by_role_and_label(Role::Button, "Delete Whisper");
     harness
         .get_by_role_and_label(Role::Button, "Cancel")
@@ -647,7 +644,7 @@ fn a_deleted_whisper_is_not_installed_and_says_how_to_get_it_back() {
         .status = Some(Ok(whisper_status(false, 0)));
     harness.run();
     harness.get_by_label("Not exported");
-    harness.get_by_label_contains("Run vinowhisper-setup to export it");
+    harness.get_by_label_contains("Run vinowhisper-setup --model whisper-small to export it");
     let delete = harness.get_by_role_and_label(Role::Button, "Delete…");
     assert!(delete.accesskit_node().is_disabled(), "nothing to delete");
     harness
@@ -726,7 +723,7 @@ fn a_whisper_status_that_could_not_be_read_is_shown() {
 }
 
 #[test]
-fn deleting_canary_with_no_whisper_export_says_everything_stays_off() {
+fn deleting_the_last_model_says_everything_stays_off() {
     let mut harness = harness(Page::Speech, WIDE);
     {
         let window = &mut harness.state_mut().window;
@@ -737,12 +734,8 @@ fn deleting_canary_with_no_whisper_export_says_everything_stays_off() {
         window.whisper_model.lock().unwrap().status = Some(Ok(whisper_status(false, 0)));
     }
     harness.run();
-    harness.get_by_label_contains("will stop until you run vinowhisper-setup");
-    assert!(
-        harness
-            .query_by_label_contains("switches back to Whisper")
-            .is_none()
-    );
+    harness.get_by_label_contains("will stop until you download a model");
+    assert!(harness.query_by_label_contains("and switches to").is_none());
     let window = &mut harness.state_mut().window;
     assert!(window.forget_prebuilt(SpeechModel::Canary));
     assert!(
@@ -750,8 +743,20 @@ fn deleting_canary_with_no_whisper_export_says_everything_stays_off() {
             .speech_note
             .as_deref()
             .unwrap()
-            .contains("vinowhisper-setup to export Whisper")
+            .contains("Download one below")
     );
+    assert_eq!(window.speech.model, SpeechModel::default());
+}
+
+#[test]
+fn deleting_cohere_with_no_whisper_export_hands_over_to_canary() {
+    let mut harness = harness(Page::Speech, WIDE);
+    let window = &mut harness.state_mut().window;
+    window.whisper_model.lock().unwrap().status = Some(Ok(whisper_status(false, 0)));
+    window.canary().installed = true;
+    window.speech.model = SpeechModel::Cohere;
+    assert!(window.forget_prebuilt(SpeechModel::Cohere));
+    assert_eq!(window.speech.model, SpeechModel::Canary);
 }
 
 #[test]
@@ -881,7 +886,7 @@ fn forgetting_whisper_in_use_leaves_a_note() {
     let mut window = SettingsWindow::with(
         Some(Page::Speech),
         Settings::default(),
-        Speech::default(),
+        WHISPER,
         Cleanup::default(),
     );
     window.multilingual = true;
@@ -892,7 +897,7 @@ fn forgetting_whisper_in_use_leaves_a_note() {
             .speech_note
             .as_deref()
             .unwrap()
-            .contains("vinowhisper-setup")
+            .contains("pick or download another model")
     );
     window.speech_note = None;
     window.speech.model = SpeechModel::Canary;

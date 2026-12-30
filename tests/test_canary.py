@@ -133,8 +133,8 @@ def test_the_model_round_trips_through_the_language_file(tmp_path):
 @pytest.mark.parametrize(
     ("body", "want"),
     [
-        ('{"language": "fr"}', ("fr", "transcribe", "whisper-small")),
-        ('{"language": "de", "model": "parakeet"}', ("de", "transcribe", "whisper-small")),
+        ('{"language": "fr"}', ("fr", "transcribe", config.DEFAULT_MODEL)),
+        ('{"language": "de", "model": "parakeet"}', ("de", "transcribe", config.DEFAULT_MODEL)),
         ('{"language": "it", "model": "whisper-small"}', ("en", "transcribe", "whisper-small")),
         ('{"language": "auto", "model": "canary-1b-v2"}', ("en", "transcribe", "canary-1b-v2")),
         (

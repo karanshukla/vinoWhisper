@@ -132,3 +132,26 @@ def test_setup_offers_the_overlay_unless_no_gui(monkeypatch, gui, offered):
     monkeypatch.setattr(setup, "_report", lambda: 0)
     setup.run_all()
     assert ("Desktop overlay (optional)" in steps) is offered
+
+
+@pytest.mark.parametrize("exported", [False, True])
+def test_the_checkout_installer_keeps_the_export_tools_but_never_adds_them(tmp_path, exported):
+    checkout, stubs = tmp_path / "checkout", tmp_path / "stubs"
+    (checkout / ".git").mkdir(parents=True)
+    stubs.mkdir()
+    (stubs / "uv").write_text("#!/bin/sh\n")
+    (stubs / "uv").chmod(0o755)
+    if exported:
+        optimum = checkout / ".venv/bin/optimum-cli"
+        optimum.parent.mkdir(parents=True)
+        optimum.touch(0o755)
+    done = subprocess.run(
+        ["bash", str(ROOT / "scripts/install.sh"), "--dry-run", "--no-gui", "--no-setup"]
+        + ["--ref", "main", "--dir", str(checkout)],
+        env={"HOME": str(tmp_path), "PATH": f"{stubs}{os.pathsep}/usr/bin{os.pathsep}/bin"},
+        capture_output=True,
+        text=True,
+    )
+    assert done.returncode == 0, done.stderr
+    [sync] = [line for line in done.stdout.splitlines() if "uv sync --locked" in line]
+    assert ("--extra export" in sync) is exported

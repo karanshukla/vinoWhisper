@@ -903,6 +903,7 @@ def _press(cleaner):
     return cleaner("um hello there")
 
 
+@pytest.mark.usefixtures("whisper_default")
 def test_a_missing_model_stops_cleanup_until_it_is_downloaded():
     """#87: a setup failure cost every dictation a round trip, and said nothing."""
     calls = []

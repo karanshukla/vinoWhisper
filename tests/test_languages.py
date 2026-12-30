@@ -133,6 +133,7 @@ def test_the_token_cap_has_more_room_for_multilingual_speech_and_stays_below_the
     assert config.max_new_tokens(config.MAX_WINDOW_S, True) <= config.WHISPER_MAX_TOKENS
 
 
+@pytest.mark.usefixtures("whisper_default")
 def test_the_server_takes_language_and_task(monkeypatch, tmp_path):
     # Flask is a runtime dependency, not a dev one, so CI has no server module.
     server = pytest.importorskip("vinowhisper.server")
@@ -164,7 +165,42 @@ def test_a_missing_or_bad_language_file_means_english_not_a_dead_server(tmp_path
     path = tmp_path / "language.json"
     if text:
         path.write_text(text)
-    assert config.load_language(path) == ("en", "transcribe", "whisper-small")
+    assert config.load_language(path) == ("en", "transcribe", config.DEFAULT_MODEL)
+
+
+def test_a_new_install_runs_cohere(tmp_path):
+    path = tmp_path / "language.json"
+    assert config.load_language(path) == ("en", "transcribe", config.COHERE_MODEL)
+    assert wizard.Wizard(assume_yes=True).model == config.COHERE_MODEL
+
+
+@pytest.mark.parametrize(
+    "export",
+    [
+        "MODEL_DIR",
+        "STATEFUL_MODEL_DIR",
+        "MULTILINGUAL_MODEL_DIR",
+        "MULTILINGUAL_STATEFUL_MODEL_DIR",
+    ],
+)
+def test_characterization_an_exported_whisper_outranks_the_default(tmp_path, export):
+    """characterization: with no model saved, a Whisper export on disk wins over the default.
+
+    Setup and the tray only write language.json when a choice is made, so an install from
+    before Cohere was the default often has no file, or one with no model in it. Reading
+    either as Cohere would stop its captions on a model it never downloaded, and drop a
+    saved translate that Cohere cannot do.
+    """
+    directory = getattr(config, export)
+    directory.mkdir(parents=True)
+    path = tmp_path / "language.json"
+    assert config.load_language(path)[2] == config.COHERE_MODEL, "an empty directory is no export"
+    (directory / "openvino_encoder_model.xml").touch()
+    assert config.load_language(path) == ("en", "transcribe", config.WHISPER_MODEL)
+    path.write_text('{"language": "fr", "task": "translate"}')
+    assert config.load_language(path) == ("fr", "translate", config.WHISPER_MODEL)
+    config.save_language("fr", "transcribe", path, model=config.COHERE_MODEL)
+    assert config.load_language(path)[2] == config.COHERE_MODEL, "a saved choice wins"
 
 
 def test_flags_beat_the_file(monkeypatch, tmp_path):
@@ -191,7 +227,9 @@ def test_setup_writes_the_language_only_when_asked(monkeypatch, tmp_path):
     monkeypatch.setattr(config, "LANGUAGE_FILE", path)
     assert wizard.Wizard(assume_yes=True).save_language().ok is True
     assert not path.exists()
-    explicit = wizard.Wizard(assume_yes=True, language="de", task="translate")
+    explicit = wizard.Wizard(
+        assume_yes=True, language="de", task="translate", model=config.WHISPER_MODEL
+    )
     assert explicit.save_language().ok is True
     assert config.load_language(path) == ("de", "translate", "whisper-small")
     assert explicit.multilingual

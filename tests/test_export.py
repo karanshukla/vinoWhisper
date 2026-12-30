@@ -11,6 +11,8 @@ import sys
 import tomllib
 from pathlib import Path
 
+import pytest
+
 from vinowhisper import config, devices, wizard
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -46,6 +48,7 @@ def use_cpu(monkeypatch, tmp_path):
     monkeypatch.setattr(config, "STATEFUL_MODEL_DIR", tmp_path / "stateful")
 
 
+@pytest.mark.usefixtures("whisper_default")
 def test_a_missing_optimum_offers_the_extra_instead_of_a_doomed_export(
     monkeypatch, tmp_path, capsys
 ):
@@ -59,6 +62,7 @@ def test_a_missing_optimum_offers_the_extra_instead_of_a_doomed_export(
     assert "optimum-cli export" not in out
 
 
+@pytest.mark.usefixtures("whisper_default")
 def test_the_export_runs_the_optimum_cli_it_found(monkeypatch, tmp_path, capsys):
     use_cpu(monkeypatch, tmp_path)
     monkeypatch.setattr(wizard, "optimum_cli", lambda: "/venv/bin/optimum-cli")
@@ -139,6 +143,7 @@ def test_the_temporary_directory_is_removed_when_the_export_fails(monkeypatch, t
     assert list((tmp_path / "export-tmp").iterdir()) == []
 
 
+@pytest.mark.usefixtures("whisper_default")
 def test_the_dry_run_says_where_temporary_files_go(monkeypatch, tmp_path, capsys):
     use_cpu(monkeypatch, tmp_path)
     monkeypatch.setattr(config, "EXPORT_TMP_ROOT", tmp_path / "export-tmp")

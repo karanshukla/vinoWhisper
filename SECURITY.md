@@ -36,7 +36,7 @@ The exported files are not hashed. Their bytes change with every OpenVINO or opt
 
 The export also pulls in Pillow (through torchvision), which has no fixed release yet for [GHSA-rr9w-vmjp-9cg9](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9) (CVE-2026-137940): an ImageMath division can crash the process. vinoWhisper doesn't use Pillow.
 
-Nothing at runtime imports `transformers`; it runs only during one-time export. The default model uses pinned, SHA-256-verified source files. Passing `--model` with an unpinned repository bypasses source verification; only export repositories you trust.
+Nothing at runtime imports `transformers`; it runs only during one-time export. The default model is a pinned, SHA-256-verified download and needs no export; Whisper is exported from pinned, SHA-256-verified source files. Passing `--model` with an unpinned repository bypasses source verification; only export repositories you trust.
 
 ## Setup wizard and installer script
 
