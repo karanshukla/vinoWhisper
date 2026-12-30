@@ -117,3 +117,34 @@ def test_a_client_that_stays_gets_every_piece(endless):
     t = WhisperTranscriber(device="auto")
     t.load()
     assert transcribe(t).split() == [str(n) for n in range(500)]
+
+
+@pytest.fixture
+def looping(world, monkeypatch):
+    """A model stuck on one phrase until the streamer tells it to stop, or 200 pieces."""
+    said = []
+
+    def generate(self, samples, streamer, **kwargs):
+        for _ in range(200):
+            said.append("thank you ")
+            if streamer(said[-1]):
+                return
+
+    monkeypatch.setattr(sys.modules["openvino_genai"].WhisperPipeline, "generate", generate)
+    return said
+
+
+def test_a_looping_decode_is_cut_off_for_captions(looping):
+    t = WhisperTranscriber(device="auto")
+    t.load()
+    heard = "".join(t.transcribe_stream(np.zeros(16000, dtype=np.float32), stop_loops=True))
+    assert len(looping) < 20
+    assert heard == "".join(looping)
+
+
+# Dictation and files hear each piece once, so words after the loop would be lost for good.
+def test_a_looping_decode_runs_on_for_dictation_and_files(looping):
+    t = WhisperTranscriber(device="auto")
+    t.load()
+    transcribe(t)
+    assert len(looping) == 200

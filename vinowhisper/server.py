@@ -21,6 +21,7 @@ from .client import (
     LANGUAGE_HEADER,
     LANGUAGE_MARK,
     PRIORITY_HEADER,
+    STOP_LOOPS_HEADER,
     VOCABULARY_HEADER,
 )
 from .transcriber import BaseTranscriber, WhisperTranscriber
@@ -95,7 +96,10 @@ def transcribe() -> Response:
     biased = request.headers.get(VOCABULARY_HEADER) == "1"
     heard: list[str] = []
     pieces = transcriber.transcribe_stream(
-        samples, biased, heard.append if request.headers.get(LANGUAGE_HEADER) == "1" else None
+        samples,
+        biased,
+        heard.append if request.headers.get(LANGUAGE_HEADER) == "1" else None,
+        stop_loops=request.headers.get(STOP_LOOPS_HEADER) == "1",
     )
     stream = _track_in_flight(_then_language(pieces, heard), npu=True, live=not background)
     return Response(stream_with_context(stream), mimetype="text/plain; charset=utf-8")

@@ -41,6 +41,7 @@ In `--task translate`, phrasing alternates between equivalent translations acros
 ## Fast speech and repetition caps
 
 - **Token cap:** `config.max_new_tokens` limits decode output proportionally to audio duration (scaled by `config.MULTILINGUAL_TOKEN_FACTOR` for non-English) so looping decodes terminate quickly instead of hitting Whisper's 448-token limit.
+- **Loops cut off early:** a caption decode that ends in the same phrase 8 times over (and at least 60 characters of it) is stopped instead of running to the token cap. Dictation and file imports run on, because they decode each piece once and would lose any words after the loop.
 - **Fixed vs. variable buffers:** Trimming confirmed audio using Whisper word timestamps (`return_timestamps=True`) was prototyped and rejected because timestamp mode requires a larger compiled decoder on the NPU and degrades normal-speed accuracy due to shorter average context.
 
 ## Language switches and the stall breaker
