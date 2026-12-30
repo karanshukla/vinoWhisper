@@ -26,6 +26,7 @@ _REDECODE_RATIO = 0.6
 
 _MIN_REALIGN_WORDS = 2
 
+_STOP_DECODES = 3
 _LOOKBACK_DECODES = 2
 
 # Over this a decode is a loop, not speech (measured in docs/models.md, 2026-11-06).
@@ -184,7 +185,10 @@ def _agreeing_prefix(earlier: list[str], candidate: list[str]) -> int:
 
 
 class Stitcher:
-    def __init__(self) -> None:
+    def __init__(self, hold_stops: bool = False) -> None:
+        self.hold_stops = hold_stops
+        self._last_word = ""
+        self._last_word_decodes = 0
         self._confirmed: list[str] = []
         self._pending: list[str] = []
         self._earlier: list[list[str]] = []
@@ -210,6 +214,9 @@ class Stitcher:
 
         agree_len = max((_agreeing_prefix(tail, candidate) for tail in self._earlier), default=0)
 
+        if self._is_doubtful_stop(curr) and agree_len == len(candidate):
+            agree_len = max(agree_len - 1, 0)
+
         newly_confirmed = candidate[:agree_len]
         self._pending = candidate[agree_len:]
         self._earlier = [tail[agree_len:] for tail in (*self._earlier, candidate)][
@@ -217,6 +224,18 @@ class Stitcher:
         ]
         self._commit(newly_confirmed)
         return newly_confirmed
+
+    # (pinned by `test_stitch.py::test_a_full_stop_at_the_window_edge_waits_for_a_third_decode`,
+    # `test_stitch.py::test_a_full_stop_is_only_held_when_asked`)
+    def _is_doubtful_stop(self, curr: list[str]) -> bool:
+        last_word = _norm(curr[-1])
+        same = last_word == self._last_word
+        self._last_word, self._last_word_decodes = (
+            last_word,
+            self._last_word_decodes + 1 if same else 1,
+        )
+        ends_sentence = curr[-1].rstrip("\"'”’)").endswith((".", "?", "!"))
+        return self.hold_stops and ends_sentence and self._last_word_decodes < _STOP_DECODES
 
     def flush(self) -> list[str]:
         tail, self._pending = self._pending, []

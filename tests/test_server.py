@@ -21,7 +21,7 @@ class FakeTranscriber:
         self.biased = None
         self.language = ""
 
-    def transcribe_stream(self, samples, biased=False, heard=None, stop_loops=False):
+    def transcribe_stream(self, samples, biased=False, heard=None, stop_loops=False, clean=False):
         self.stop_loops = stop_loops
         self.seen = samples
         self.biased = biased
@@ -232,7 +232,7 @@ def main_env(monkeypatch, tmp_path):
 
 
 def test_main_serves_once_the_model_loads(monkeypatch, main_env, capsys):
-    monkeypatch.setattr(server, "WhisperTranscriber", Loader)
+    monkeypatch.setitem(server.TRANSCRIBERS, config.WHISPER_MODEL, Loader)
     assert server.main(["--device", "CPU"]) == 0
     assert FakeServer.served
     err = capsys.readouterr().err
@@ -245,7 +245,7 @@ def test_main_fails_fast_when_the_socket_is_taken(monkeypatch, main_env, capsys)
         raise listen.SocketError("another server is running")
 
     monkeypatch.setattr(server.listen, "listening_socket", taken)
-    monkeypatch.setattr(server, "WhisperTranscriber", Loader)
+    monkeypatch.setitem(server.TRANSCRIBERS, config.WHISPER_MODEL, Loader)
     assert server.main([]) == 1
     assert "another server is running" in capsys.readouterr().err
     assert not FakeServer.served
@@ -253,7 +253,7 @@ def test_main_fails_fast_when_the_socket_is_taken(monkeypatch, main_env, capsys)
 
 def test_main_reports_a_missing_device(monkeypatch, main_env, capsys):
     loader = type("L", (Loader,), {"select_error": devices.DeviceError("no NPU")})
-    monkeypatch.setattr(server, "WhisperTranscriber", loader)
+    monkeypatch.setitem(server.TRANSCRIBERS, config.WHISPER_MODEL, loader)
     assert server.main(["--device", "NPU"]) == 1
     assert "no NPU" in capsys.readouterr().err
     assert not FakeServer.served
@@ -268,7 +268,7 @@ def test_a_failed_load_names_how_to_clear_the_mark(monkeypatch, main_env, capsys
             "failure": failures.Failure("NPU", "2026-10-25", "compile failed"),
         },
     )
-    monkeypatch.setattr(server, "WhisperTranscriber", loader)
+    monkeypatch.setitem(server.TRANSCRIBERS, config.WHISPER_MODEL, loader)
     assert server.main([]) == 1
     err = capsys.readouterr().err
     assert "compile failed" in err

@@ -126,6 +126,8 @@ In default **Smart** mode, cleanup runs only when a cue word or duplicate appear
 
 #### LLM cleanup (beta)
 
+With Cohere Transcribe selected, the speech model leaves out fillers and stammers itself while **Clean up dictation** is on. SmolLM3 is then only needed for spoken edits like "scratch that".
+
 Uses SmolLM3-3B (`arankays/SmolLM3-3B-int4-cw-ov`, pinned in `vinowhisper/cleanup_model.json`), warmed on key press and unloaded after `CLEANUP_IDLE_UNLOAD_S`. Configuration (`~/.config/vinowhisper/cleanup.json`, env vars override):
 
 | Environment variable | JSON key | Default |

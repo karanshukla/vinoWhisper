@@ -1302,18 +1302,18 @@ def test_check_model_defers_to_the_command_when_the_export_itself_fails(
     assert not any(entry[0] == "check_digests" for entry in played)
 
 
-def test_check_model_hands_a_canary_choice_to_the_canary_check(monkeypatch, tmp_path, transcript):
+def test_check_model_hands_a_prebuilt_choice_to_its_own_check(monkeypatch, tmp_path, transcript):
     _model_fakes(monkeypatch, transcript, tmp_path, kind="GPU")
 
-    def check_canary(self, kind):
-        transcript.add("check_canary", kind)
+    def check_prebuilt(self, kind):
+        transcript.add("check_prebuilt", kind)
         return wizard.Outcome(True, "canary")
 
-    monkeypatch.setattr(wizard.Wizard, "check_canary", check_canary)
+    monkeypatch.setattr(wizard.Wizard, "check_prebuilt", check_prebuilt)
     instance = wizard.Wizard(assume_yes=True)
     instance.model = config.CANARY_MODEL
     assert transcript.play(instance.check_model) == [
-        ("check_canary", "GPU"),
+        ("check_prebuilt", "GPU"),
         ("outcome", True, "canary"),
     ]
 

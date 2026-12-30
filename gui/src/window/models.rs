@@ -7,10 +7,23 @@ impl SettingsWindow {
         !matches!(&state.status, Some(Ok(status)) if !status.present)
     }
 
+    pub(super) fn installed(&self, model: SpeechModel) -> bool {
+        self.prebuilt(model)
+            .map_or_else(|| self.whisper_present(), Prebuilt::present)
+    }
+
+    pub(super) fn prebuilt(&self, model: SpeechModel) -> Option<&Prebuilt> {
+        self.prebuilt.iter().find(|p| p.model == model)
+    }
+
+    pub(super) fn prebuilt_mut(&mut self, model: SpeechModel) -> Option<&mut Prebuilt> {
+        self.prebuilt.iter_mut().find(|p| p.model == model)
+    }
+
     // (pinned by `window::tests::deleting_the_canary_in_use_goes_back_to_whisper`,
     // `window::tests::deleting_canary_with_no_whisper_export_says_everything_stays_off`)
-    pub(super) fn forget_canary(&mut self) -> bool {
-        if self.speech.model != SpeechModel::Canary {
+    pub(super) fn forget_prebuilt(&mut self, model: SpeechModel) -> bool {
+        if self.speech.model != model {
             return false;
         }
         self.speech = Speech {
@@ -18,24 +31,33 @@ impl SettingsWindow {
             ..self.speech
         }
         .normalised();
+        let name = short_name(model);
         self.speech_note = Some(if self.whisper_present() {
-            "Deleted Canary. Switched back to Whisper.".into()
+            format!("Deleted {name}. Switched back to Whisper.")
         } else {
-            "Deleted Canary. No speech model is installed — run vinowhisper-setup to export \
-             Whisper."
-                .into()
+            format!(
+                "Deleted {name}. No speech model is installed. Run vinowhisper-setup to export \
+                 Whisper."
+            )
         });
         true
     }
 
     // Whether the speech model changed (pinned by
     // `window::tests::a_canary_delete_that_failed_leaves_canary_the_speech_model`).
-    pub(super) fn settle_canary_delete(&mut self, state: &ModelState) -> bool {
-        if !self.canary_delete_pending || state.busy {
-            return false;
+    pub(super) fn settle_prebuilt_deletes(&mut self) -> bool {
+        let mut gone = None;
+        for prebuilt in &mut self.prebuilt {
+            let state = crate::lock(&prebuilt.state);
+            if !prebuilt.delete_pending || state.busy {
+                continue;
+            }
+            prebuilt.delete_pending = false;
+            if matches!(&state.status, Some(Ok(status)) if !status.present) {
+                gone = gone.or(Some(prebuilt.model).filter(|m| *m == self.speech.model));
+            }
         }
-        self.canary_delete_pending = false;
-        matches!(&state.status, Some(Ok(status)) if !status.present) && self.forget_canary()
+        gone.is_some_and(|model| self.forget_prebuilt(model))
     }
 
     pub(super) fn settle_whisper_delete(&mut self, state: &ModelState) {
@@ -61,11 +83,13 @@ impl SettingsWindow {
     }
 
     pub(super) fn model_state(&self, tool: Tool) -> Arc<Mutex<ModelState>> {
-        match tool {
-            Tool::Cleanup => Arc::clone(&self.model),
-            Tool::Canary => Arc::clone(&self.canary_model),
-            Tool::Whisper => Arc::clone(&self.whisper_model),
-        }
+        let state = match tool {
+            Tool::Cleanup => &self.model,
+            Tool::Speech(model) => self
+                .prebuilt(model)
+                .map_or(&self.whisper_model, |prebuilt| &prebuilt.state),
+        };
+        Arc::clone(state)
     }
 
     pub(super) fn refresh_model(&self, ctx: &egui::Context, tool: Tool) {
@@ -117,8 +141,7 @@ impl SettingsWindow {
         let p = theme::palette(ui.ctx());
         let mut confirm = match tool {
             Tool::Cleanup => self.confirm_delete,
-            Tool::Canary => self.confirm_delete_canary,
-            Tool::Whisper => unreachable!("whisper_rows draws Whisper"),
+            Tool::Speech(model) => self.prebuilt(model).is_some_and(|p| p.confirm_delete),
         };
         let on_disk = model::size(status.bytes + status.cache_bytes);
         widgets::group_label(ui, &status.label);
@@ -129,18 +152,20 @@ impl SettingsWindow {
                     "Deletes the model and cache ({on_disk}). Dictation won't be cleaned up until \
                      you download it again."
                 ),
-                (_, false) => "NVIDIA · CC-BY-4.0".to_owned(),
-                (_, true) if self.speech.model == SpeechModel::Canary => {
-                    if self.whisper_present() {
-                        format!("Deletes Canary ({on_disk}) and switches back to Whisper.")
+                (Tool::Speech(model), false) => publisher(model).to_owned(),
+                (Tool::Speech(model), true) => {
+                    let name = short_name(model);
+                    if self.speech.model != model {
+                        format!("Deletes {name} ({on_disk}).")
+                    } else if self.whisper_present() {
+                        format!("Deletes {name} ({on_disk}) and switches back to Whisper.")
                     } else {
                         format!(
-                            "Deletes Canary ({on_disk}). Captions and dictation will stop until \
+                            "Deletes {name} ({on_disk}). Captions and dictation will stop until \
                              you run vinowhisper-setup."
                         )
                     }
                 }
-                (_, true) => format!("Deletes Canary ({on_disk})."),
             };
             let row = Row::new("Download").help(&help);
             let row = if confirm {
@@ -155,8 +180,10 @@ impl SettingsWindow {
                         .clicked()
                     {
                         confirm = false;
-                        if tool == Tool::Canary {
-                            self.canary_delete_pending = true;
+                        if let Tool::Speech(model) = tool
+                            && let Some(prebuilt) = self.prebuilt_mut(model)
+                        {
+                            prebuilt.delete_pending = true;
                         }
                         self.run_model(ui.ctx(), tool, "delete");
                     }
@@ -226,8 +253,11 @@ impl SettingsWindow {
         });
         match tool {
             Tool::Cleanup => self.confirm_delete = confirm,
-            Tool::Canary => self.confirm_delete_canary = confirm,
-            Tool::Whisper => {}
+            Tool::Speech(model) => {
+                if let Some(prebuilt) = self.prebuilt_mut(model) {
+                    prebuilt.confirm_delete = confirm;
+                }
+            }
         }
     }
 
@@ -246,9 +276,10 @@ impl SettingsWindow {
                     "Deletes Whisper exports and source ({all}). Captions and dictation will stop \
                      until you run vinowhisper-setup."
                 ),
-                (true, false) => {
-                    format!("Deletes Whisper exports and source ({all}). Canary will keep running.")
-                }
+                (true, false) => format!(
+                    "Deletes Whisper exports and source ({all}). {} will keep running.",
+                    short_name(self.speech.model)
+                ),
             };
             let row = Row::new("Exported model").help(&help);
             let row = if confirm {
@@ -265,7 +296,7 @@ impl SettingsWindow {
                         self.confirm_delete_whisper = false;
                         self.confirm_delete_source = false;
                         self.whisper_delete_pending = true;
-                        self.run_model(ui.ctx(), Tool::Whisper, "delete");
+                        self.run_model(ui.ctx(), Tool::Speech(SpeechModel::Whisper), "delete");
                     }
                     if ui.add(Button::ghost("Cancel").small()).clicked() {
                         self.confirm_delete_whisper = false;
@@ -317,7 +348,11 @@ impl SettingsWindow {
                             .clicked()
                         {
                             self.confirm_delete_source = false;
-                            self.run_model(ui.ctx(), Tool::Whisper, "delete-source");
+                            self.run_model(
+                                ui.ctx(),
+                                Tool::Speech(SpeechModel::Whisper),
+                                "delete-source",
+                            );
                         }
                         if ui.add(Button::ghost("Cancel").small()).clicked() {
                             self.confirm_delete_source = false;

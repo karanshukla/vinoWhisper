@@ -24,7 +24,13 @@ impl SettingsWindow {
         widgets::group_label(ui, "Dictation cleanup");
         widgets::group(ui, |ui| {
             let missing = self.cleanup.enabled && known.is_some_and(|s| !s.present);
-            let (help, tone) = if missing {
+            let (help, tone) = if missing && self.speech.model.cleans() {
+                (
+                    "Cohere Transcribe leaves out filler words itself. Download the model to \
+                     also apply spoken edits like “scratch that”.",
+                    Tone::Neutral,
+                )
+            } else if missing {
                 ("Download the model to turn on cleanup.", Tone::Warn)
             } else {
                 (

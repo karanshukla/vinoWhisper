@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
 use serde_json::Value;
+use vinowhisper_settings::SpeechModel;
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Status {
@@ -103,16 +104,14 @@ pub fn size(bytes: u64) -> String {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tool {
     Cleanup,
-    Canary,
-    Whisper,
+    Speech(SpeechModel),
 }
 
 impl Tool {
     fn program(self) -> &'static str {
         match self {
             Tool::Cleanup => "vinowhisper-cleanup",
-            Tool::Canary => "vinowhisper-canary",
-            Tool::Whisper => "vinowhisper-whisper",
+            Tool::Speech(model) => model.program(),
         }
     }
 }
@@ -197,7 +196,10 @@ mod tests {
             (status.bytes, status.source_bytes),
             (930_000_000, 967_000_000)
         );
-        assert_eq!(Tool::Whisper.program(), "vinowhisper-whisper");
+        assert_eq!(
+            Tool::Speech(SpeechModel::Whisper).program(),
+            "vinowhisper-whisper"
+        );
     }
 
     #[test]

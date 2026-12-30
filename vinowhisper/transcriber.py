@@ -98,7 +98,11 @@ class BaseTranscriber:
         self._pipeline = None
 
     def _generate(
-        self, samples: np.ndarray, streamer: Callable[[str], bool], biased: bool = False
+        self,
+        samples: np.ndarray,
+        streamer: Callable[[str], bool],
+        biased: bool = False,
+        clean: bool = False,
     ) -> str:
         raise NotImplementedError
 
@@ -108,6 +112,7 @@ class BaseTranscriber:
         biased: bool = False,
         heard: Callable[[str], None] | None = None,
         stop_loops: bool = False,
+        clean: bool = False,
     ) -> Iterator[str]:
         if self.selection is None:
             raise RuntimeError("call load() before transcribe_stream()")
@@ -130,7 +135,7 @@ class BaseTranscriber:
                     lost = ""
                     language = ""
                     try:
-                        language = self._generate(samples, streamer, biased)
+                        language = self._generate(samples, streamer, biased, clean)
                     except RuntimeError as exc:
                         if not failures.is_device_lost(exc):
                             raise
@@ -147,7 +152,7 @@ class BaseTranscriber:
                     # Outside the except block, whose traceback would keep the dead pipeline alive.
                     if lost:
                         self._reload_after_reset(lost)
-                        language = self._generate(samples, streamer, biased)
+                        language = self._generate(samples, streamer, biased, clean)
                 if language and heard is not None:
                     heard(language)
             except Exception as exc:  # noqa: BLE001 — re-raised in the consumer below
@@ -352,7 +357,11 @@ class WhisperTranscriber(BaseTranscriber):
         return (vocabulary.prompt(kept), used) if kept else None
 
     def _generate(
-        self, samples: np.ndarray, streamer: Callable[[str], bool], biased: bool = False
+        self,
+        samples: np.ndarray,
+        streamer: Callable[[str], bool],
+        biased: bool = False,
+        clean: bool = False,
     ) -> str:
         if self._pipeline is None:
             self.load()

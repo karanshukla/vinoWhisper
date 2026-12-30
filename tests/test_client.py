@@ -43,6 +43,7 @@ class _Handler(BaseHTTPRequestHandler):
         self.server.priorities.append(self.headers.get(client.PRIORITY_HEADER))
         self.server.vocabulary.append(self.headers.get(client.VOCABULARY_HEADER))
         self.server.stop_loops.append(self.headers.get(client.STOP_LOOPS_HEADER))
+        self.server.clean.append(self.headers.get(client.CLEAN_HEADER))
         text = f"{len(received)} bytes, café".encode()
         if self.headers.get(client.LANGUAGE_HEADER) == "1":
             text += b"\0fr"
@@ -79,6 +80,7 @@ def server(runtime_dir):
     instance.priorities = []
     instance.vocabulary = []
     instance.stop_loops = []
+    instance.clean = []
     thread = threading.Thread(target=instance.serve_forever, daemon=True)
     thread.start()
     yield instance
@@ -176,3 +178,14 @@ def test_proxy_settings_in_the_environment_are_ignored(monkeypatch):
         f"{client.BASE_URL}/transcribe", {}, None, None, None
     )
     assert not settings["proxies"]
+
+
+def test_a_clean_decode_is_asked_for_only_while_cleanup_is_on(server):
+    """Read per request, so the switch in Settings applies to the next dictation."""
+    switch = [False]
+    dictation = TranscriptionClient(clean=lambda: switch[0])
+    samples = np.zeros(1600, dtype=np.float32)
+    dictation.transcribe(samples)
+    switch[0] = True
+    dictation.transcribe(samples)
+    assert server.clean == [None, "1"]

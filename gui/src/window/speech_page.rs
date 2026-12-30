@@ -24,24 +24,13 @@ impl SettingsWindow {
     fn recognition(&mut self, ui: &mut egui::Ui) -> bool {
         let mut changed = false;
         widgets::group_label(ui, "Recognition");
-        let canary_state = crate::lock(&self.canary_model).clone();
-        changed |= self.settle_canary_delete(&canary_state);
+        changed |= self.settle_prebuilt_deletes();
         let model = self.speech.model;
-        let canary = match &canary_state.status {
-            Some(Ok(status)) => status.present,
-            _ => self.canary,
-        };
         let whisper_state = crate::lock(&self.whisper_model).clone();
         self.settle_whisper_delete(&whisper_state);
-        let whisper = self.whisper_present();
-        let installed = |option: SpeechModel| match option {
-            SpeechModel::Whisper => whisper,
-            SpeechModel::Canary => canary,
-        };
-        let multilingual = match model {
-            SpeechModel::Whisper => self.multilingual,
-            SpeechModel::Canary => true,
-        };
+        let present = SpeechModel::ALL.map(|option| (option, self.installed(option)));
+        let installed = |option: SpeechModel| present.contains(&(option, true));
+        let multilingual = model != SpeechModel::Whisper || self.multilingual;
         widgets::group(ui, |ui| {
             Row::new("Speech model")
                 .help(model_help(model, installed(model)))
@@ -75,8 +64,7 @@ impl SettingsWindow {
                     if self.speech.model != before {
                         let wanted = self.speech;
                         self.speech = self.speech.normalised();
-                        self.speech_note = (self.speech.language != wanted.language)
-                            .then(|| model_switch_note(wanted));
+                        self.speech_note = model_switch_note(wanted, self.speech);
                         changed = true;
                     }
                 });
@@ -90,6 +78,10 @@ impl SettingsWindow {
                     SpeechModel::Canary => {
                         "Detect automatically translates any language into English; Canary does \
                          not need to know which. Pick a language to caption in it."
+                    }
+                    SpeechModel::Cohere => {
+                        "Pick your language if you know it. Detection is less reliable on short \
+                         phrases."
                     }
                 })
                 .show(ui, |ui, named| {
@@ -107,9 +99,10 @@ impl SettingsWindow {
                         }
                     });
                 });
-            let foreign = multilingual && self.speech.language != Language::En;
+            let foreign =
+                multilingual && model.translates() && self.speech.language != Language::En;
             // (pinned by `window::tests::canary_offers_its_own_languages_and_detection_to_translate`)
-            let locked = model == SpeechModel::Canary && self.speech.language == Language::Auto;
+            let locked = !model.detects_language() && self.speech.language == Language::Auto;
             if foreign {
                 Row::new("Translate to English")
                     .help(if locked {
@@ -151,7 +144,6 @@ impl SettingsWindow {
 
     fn model_files(&mut self, ui: &mut egui::Ui) {
         let whisper_state = crate::lock(&self.whisper_model).clone();
-        let canary_state = crate::lock(&self.canary_model).clone();
         match &whisper_state.status {
             Some(Ok(status)) => self.whisper_rows(ui, status, &whisper_state),
             Some(Err(why)) => {
@@ -168,8 +160,12 @@ impl SettingsWindow {
             }
             None => {}
         }
-        if let Some(Ok(status)) = &canary_state.status {
-            self.model_rows(ui, Tool::Canary, status, &canary_state);
+        for model in SpeechModel::PREBUILT {
+            let tool = Tool::Speech(model);
+            let state = crate::lock(&self.model_state(tool)).clone();
+            if let Some(Ok(status)) = &state.status {
+                self.model_rows(ui, tool, status, &state);
+            }
         }
     }
 }

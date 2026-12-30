@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "note": "The prebuilt Cohere Transcribe 2 Nano export, INT8 for every device: our copy of jinhwan000/cohere-transcribe-2.0-nano-ov@9532ede018d89f715b2a27619e56d5c4cb85a117 (Apache-2.0), whose weights were checked against Cohere's on 2026-12-29 (docs/models.md). Bump the revision and re-hash together.",
+  "models": {
+    "arankays/cohere-transcribe-2.0-nano-int8-ov": {
+      "label": "Cohere Transcribe 2 Nano (INT8)",
+      "device": "NPU/GPU/CPU",
+      "base": "CohereLabs/cohere-transcribe-2.0-nano@d99838e261282b5198596c33d7a106ca66230ff0",
+      "revision": "e09c390c2f7bcd524b7957a5ba74a742aa60a3b0",
+      "recorded": "2026-12-29",
+      "files": {
+        "encoder.xml": {
+          "sha256": "d9703659d053e39d0591d435c3831b8aefab546979499d1f6e843d631e3a4466",
+          "size": 3565953
+        },
+        "encoder.bin": {
+          "sha256": "bb7e590017a38488ed8716e8e106d51ecca81b90e230d357f7b48924e3b2893f",
+          "size": 370283496
+        },
+        "decoder.xml": {
+          "sha256": "76dbca4ea6ed64b42f5d179b12e4e648312ab8dbc14067a1002d45c675971532",
+          "size": 513388
+        },
+        "decoder.bin": {
+          "sha256": "439faef88bb3dce25239fe9a421629654851de0e9e17af1347e8eb5994235759",
+          "size": 76022096
+        },
+        "tokenizer.json": {
+          "sha256": "e1d0e811976d86979b8d4320d26b52c626b45588b1d9bb39846613bdb054fee5",
+          "size": 1816684
+        }
+      }
+    }
+  }
+}
