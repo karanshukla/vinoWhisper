@@ -100,8 +100,7 @@ fn every_page_is_a_named_tab_and_only_the_current_one_is_selected() {
         let mut harness = harness(Page::Captions, width);
         harness.run();
         for page in Page::ALL {
-            let name = tab_name(page);
-            let tab = harness.get_by_role_and_label(Role::Tab, &name);
+            let tab = harness.get_by_role_and_label(Role::Tab, page.title());
             assert_eq!(
                 tab.accesskit_node().is_selected(),
                 Some(page == Page::Captions),
@@ -496,7 +495,7 @@ fn canary_can_be_downloaded_from_the_speech_page() {
         .status = Some(Ok(canary_status(false)));
     harness.run();
     harness.get_by_label("Not downloaded (972 MB)");
-    harness.get_by_role_and_label(Role::Button, "Download");
+    harness.get_by_role_and_label(Role::Button, "Download Canary 1B v2");
     harness
         .get_by_role_and_label(Role::ComboBox, "Speech model")
         .click();
@@ -584,9 +583,7 @@ fn whisper_in_use_confirms_its_delete_in_place_and_says_what_stops() {
     harness.get_by_label("On disk, 930 MB");
     harness.get_by_label("967 MB");
     harness
-        .get_all_by_role_and_label(Role::Button, "Delete…")
-        .next()
-        .unwrap()
+        .get_by_role_and_label(Role::Button, "Delete… Whisper small")
         .click();
     harness.run();
     assert!(harness.state().window.confirm_delete_whisper);
@@ -645,7 +642,7 @@ fn a_deleted_whisper_is_not_installed_and_says_how_to_get_it_back() {
     harness.run();
     harness.get_by_label("Not exported");
     harness.get_by_label_contains("Run vinowhisper-setup --model whisper-small to export it");
-    let delete = harness.get_by_role_and_label(Role::Button, "Delete…");
+    let delete = harness.get_by_role_and_label(Role::Button, "Delete… Whisper small");
     assert!(delete.accesskit_node().is_disabled(), "nothing to delete");
     harness
         .get_by_role_and_label(Role::ComboBox, "Speech model")
@@ -965,9 +962,9 @@ fn the_cleanup_page_names_its_fields_and_asks_for_no_key() {
     );
     harness.get_by_label("Not downloaded (1.7 GB)");
     harness.get_by_label("Download the model to turn on cleanup.");
-    let delete = harness.get_by_role_and_label(Role::Button, "Delete…");
+    let delete = harness.get_by_role_and_label(Role::Button, "Delete… SmolLM3-3B");
     assert!(delete.accesskit_node().is_disabled(), "nothing to delete");
-    harness.get_by_role_and_label(Role::Button, "Download");
+    harness.get_by_role_and_label(Role::Button, "Download SmolLM3-3B");
     harness.get_by_role_and_label(Role::Heading, "Cleanup");
 }
 
@@ -985,9 +982,9 @@ fn a_downloaded_model_offers_verify_and_a_confirmed_delete() {
     harness.run();
     harness.get_by_label("Downloaded, 1.7 GB");
     harness.get_by_label("2.1 GB");
-    harness.get_by_role_and_label(Role::Button, "Verify");
+    harness.get_by_role_and_label(Role::Button, "Verify SmolLM3-3B");
     harness
-        .get_by_role_and_label(Role::Button, "Delete…")
+        .get_by_role_and_label(Role::Button, "Delete… SmolLM3-3B")
         .click();
     harness.run();
     assert!(harness.state().window.confirm_delete);
@@ -1010,7 +1007,7 @@ fn a_download_in_progress_shows_how_far_it_has_got() {
     }
     harness.run();
     harness.get_by_label("400 MB of 1.7 GB");
-    let download = harness.get_by_role_and_label(Role::Button, "Download");
+    let download = harness.get_by_role_and_label(Role::Button, "Download SmolLM3-3B");
     assert!(
         download.accesskit_node().is_disabled(),
         "one fetch at a time"
@@ -1226,7 +1223,7 @@ fn doubled_text_size_folds_the_sidebar_and_keeps_every_control() {
     harness.ctx.set_zoom_factor(2.0);
     harness.run();
     assert!(harness.ctx.content_rect().width() < widgets::SIDEBAR_FROM);
-    harness.get_by_role_and_label(Role::Tab, "Cleanup (beta)");
+    harness.get_by_role_and_label(Role::Tab, "Cleanup");
     harness.get_by_role_and_label(Role::RadioGroup, "Position");
     harness.get_by_role_and_label(Role::Switch, "Save transcripts");
 }

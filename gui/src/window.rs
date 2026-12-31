@@ -76,10 +76,6 @@ impl Page {
             .find(|page| page.title().eq_ignore_ascii_case(name))
     }
 
-    fn beta(self) -> bool {
-        self == Page::Cleanup
-    }
-
     fn title(self) -> &'static str {
         match self {
             Page::Shortcuts => "Shortcuts",
@@ -276,14 +272,6 @@ impl SettingsWindow {
     }
 }
 
-fn tab_name(page: Page) -> String {
-    if page.beta() {
-        format!("{} (beta)", page.title())
-    } else {
-        page.title().to_owned()
-    }
-}
-
 impl vino_ui::eframe::App for SettingsWindow {
     fn raw_input_hook(&mut self, _ctx: &egui::Context, raw: &mut egui::RawInput) {
         vino_ui::input::faster_touchpad(raw);
@@ -452,11 +440,12 @@ impl SettingsWindow {
                                     ui,
                                     page.icon(),
                                     page.title(),
-                                    &tab_name(page),
+                                    page.title(),
                                     self.page == page,
-                                    match page {
-                                        Page::About => self.updater.available(),
-                                        page => page.beta().then_some("Beta"),
+                                    if page == Page::About {
+                                        self.updater.available()
+                                    } else {
+                                        None
                                     },
                                 )
                                 .clicked()
@@ -511,12 +500,9 @@ impl SettingsWindow {
                                     ui,
                                     page.icon(),
                                     page.title(),
-                                    &tab_name(page),
+                                    page.title(),
                                     self.page == page,
-                                    match page {
-                                        Page::About => self.updater.available(),
-                                        page => page.beta().then_some("Beta"),
-                                    },
+                                    None,
                                 )
                                 .clicked()
                                 {
@@ -560,7 +546,7 @@ impl SettingsWindow {
                         ui.spacing_mut().item_spacing = egui::vec2(18.0, 0.0);
                         a11y::tab_list(ui, "Pages");
                         for page in Page::ALL {
-                            if widgets::tab(ui, &tab_name(page), self.page == page, true, header)
+                            if widgets::tab(ui, page.title(), self.page == page, true, header)
                                 .clicked()
                             {
                                 self.page = page;
@@ -573,12 +559,7 @@ impl SettingsWindow {
         let bar = wide && self.app_title_bar;
         let page = self.page;
         let title = |ui: &mut egui::Ui| {
-            ui.spacing_mut().item_spacing.x = 10.0;
             widgets::title(ui, page.title());
-            if page.beta() {
-                let tag = widgets::tag(ui, Tone::Warn, "Beta");
-                a11y::decorative(ui, tag.id);
-            }
         };
         if bar {
             vino_ui::window::bar(ui, widgets::page_inset(window), title, |_| {});

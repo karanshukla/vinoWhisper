@@ -236,12 +236,16 @@ impl SessionsWindow {
         listing: &Listing,
         busy: bool,
     ) {
+        let name = entry.label();
         let path = entry.path.clone();
         let readable = entry.error.is_none();
         let can_summarise = readable && !busy && !listing.waiting(entry);
         // (pinned by `sessions_window::tests::a_narrow_row_moves_its_buttons_into_the_menu`)
         let narrow = is_narrow(ui.ctx());
-        let more = widgets::icon_button(ui, ButtonKind::Secondary, Icon::More, "More");
+        let more = a11y::for_what(
+            widgets::icon_button(ui, ButtonKind::Secondary, Icon::More, "More"),
+            &name,
+        );
         egui::Popup::menu(&more).show(|ui| {
             ui.set_min_width(200.0);
             if narrow {
@@ -272,7 +276,7 @@ impl SessionsWindow {
             }
             if entry.summary
                 && ui
-                    .add_enabled(!busy, MenuItem::new("Delete summary"))
+                    .add_enabled(!busy, MenuItem::new("Delete summary").danger())
                     .clicked()
             {
                 self.act(ui.ctx(), "delete-summary", Some(path.clone()));
@@ -312,21 +316,27 @@ impl SessionsWindow {
             return;
         }
         if entry.summary {
-            if ui
-                .add_enabled(readable, Button::tonal("Summary").small())
-                .clicked()
+            if a11y::for_what(
+                ui.add_enabled(readable, Button::tonal("Summary").small()),
+                &name,
+            )
+            .clicked()
             {
                 self.open_part(ui.ctx(), entry, Part::Summary);
             }
-        } else if ui
-            .add_enabled(can_summarise, Button::secondary("Summarise").small())
-            .clicked()
+        } else if a11y::for_what(
+            ui.add_enabled(can_summarise, Button::secondary("Summarise").small()),
+            &name,
+        )
+        .clicked()
         {
             self.act(ui.ctx(), "summarise", Some(path));
         }
-        if ui
-            .add_enabled(readable, Button::ghost("Transcript").small())
-            .clicked()
+        if a11y::for_what(
+            ui.add_enabled(readable, Button::ghost("Transcript").small()),
+            &name,
+        )
+        .clicked()
         {
             self.open_part(ui.ctx(), entry, Part::Transcript);
         }

@@ -112,7 +112,7 @@ pub(super) fn caption_preview(ui: &mut egui::Ui, position: Position, size: TextS
     for (y, w) in [(12.0, 120.0), (28.0, 200.0)] {
         painter.rect_filled(
             egui::Rect::from_min_size(rect.min + egui::vec2(14.0, y), egui::vec2(w, 8.0)),
-            4.0,
+            theme::shape::EXTRA_SMALL,
             p.pressed,
         );
     }
@@ -136,10 +136,12 @@ pub(super) fn caption_preview(ui: &mut egui::Ui, position: Position, size: TextS
         egui::pos2(rect.center().x - box_w / 2.0, y),
         egui::vec2(box_w, box_h),
     );
-    painter.rect_filled(
+    painter.rect(
         caption,
-        10.0,
-        egui::Color32::from_rgba_unmultiplied(14, 14, 16, 224),
+        theme::shape::MEDIUM,
+        p.bg.gamma_multiply(0.9),
+        egui::Stroke::new(1.0_f32, p.rule),
+        egui::StrokeKind::Inside,
     );
     let clipped = painter.with_clip_rect(caption.shrink2(egui::vec2(14.0, 0.0)));
     clipped.galley(
@@ -148,6 +150,6 @@ pub(super) fn caption_preview(ui: &mut egui::Ui, position: Position, size: TextS
             caption.center().y - galley.size().y / 2.0,
         ),
         galley,
-        egui::Color32::from_rgb(0xfa, 0xfa, 0xfa),
+        p.text,
     );
 }

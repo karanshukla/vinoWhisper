@@ -32,7 +32,6 @@ struct Viewer {
     target: Option<Target>,
     text: Option<Result<String, String>>,
     jumped_to_stamp: bool,
-    copied: bool,
 }
 
 #[derive(Clone, Default)]

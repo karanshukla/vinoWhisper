@@ -114,7 +114,6 @@ impl SessionsWindow {
         let has_speaker = self.speaker.is_some();
         let is_reading = self.reading(&target.path);
         let mut switch_part = None;
-        let mut do_copy = false;
         let mut do_read = false;
         widgets::responsive_bar(
             ui,
@@ -134,20 +133,12 @@ impl SessionsWindow {
                 }
             },
             |ui| {
-                let copy_label = if state.viewer.copied {
-                    "Copied"
-                } else {
-                    "Copy"
-                };
                 let read_label = if is_reading { "Stop" } else { "Read aloud" };
                 let rtl = ui.layout().main_dir() == egui::Direction::RightToLeft;
                 if rtl {
-                    if ui
-                        .add_enabled(text.is_some(), Button::ghost(copy_label).small())
-                        .clicked()
-                    {
-                        do_copy = true;
-                    }
+                    ui.add_enabled_ui(text.is_some(), |ui| {
+                        widgets::copy_button(ui, text.as_deref().unwrap_or(""), "Copy");
+                    });
                     if has_speaker
                         && ui
                             .add_enabled(
@@ -169,12 +160,9 @@ impl SessionsWindow {
                     {
                         do_read = true;
                     }
-                    if ui
-                        .add_enabled(text.is_some(), Button::ghost(copy_label).small())
-                        .clicked()
-                    {
-                        do_copy = true;
-                    }
+                    ui.add_enabled_ui(text.is_some(), |ui| {
+                        widgets::copy_button(ui, text.as_deref().unwrap_or(""), "Copy");
+                    });
                 }
             },
         );
@@ -187,10 +175,6 @@ impl SessionsWindow {
                     at_s: None,
                 },
             );
-        }
-        if do_copy && let Some(text) = &text {
-            ui.ctx().copy_text(text.clone());
-            crate::lock(&self.state).viewer.copied = true;
         }
         if do_read {
             self.read_aloud(&target.path, target.part);
@@ -366,7 +350,7 @@ impl SessionsWindow {
             last_speaker = speaker;
             let shown = egui::Frame::NONE
                 .fill(if marked { p.tint } else { Color32::TRANSPARENT })
-                .corner_radius(8.0)
+                .corner_radius(theme::shape::SMALL)
                 .inner_margin(egui::Margin::symmetric(10, 6))
                 // Out by the padding, so the text lines up with the heading above it.
                 .outer_margin(egui::Margin {
