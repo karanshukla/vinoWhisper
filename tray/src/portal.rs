@@ -272,6 +272,68 @@ impl State {
     }
 
     async fn type_text(&mut self, text: &str) -> Result<(), Failure> {
+        if needs_clipboard_paste(text) {
+            let clean = sanitize_paste_text(text);
+            if clean.is_empty() {
+                return Ok(());
+            }
+            let reused = self.open.is_some();
+            let has_clipboard = self.ensure_open().await?.clipboard.is_some();
+            if has_clipboard {
+                return self.paste_via_clipboard(clean, reused).await;
+            }
+        }
+        self.type_keysyms(text).await
+    }
+
+    async fn paste_via_clipboard(&mut self, text: String, reused: bool) -> Result<(), Failure> {
+        self.copy(text.clone()).await?;
+        self.pump_clipboard_briefly(Duration::from_millis(50)).await;
+        let open = self.open.as_ref().expect("open after copy");
+        let Err(failure) = press_keycode(open, KEY_LEFTCTRL, KeyState::Pressed).await else {
+            return finish_ctrl_v(open).await;
+        };
+        self.close_open().await;
+        if !reused {
+            return Err(failure);
+        }
+        self.copy(text).await?;
+        self.pump_clipboard_briefly(Duration::from_millis(50)).await;
+        let open = self.open.as_ref().expect("reopened after copy");
+        if let Err(failure) = press_keycode(open, KEY_LEFTCTRL, KeyState::Pressed).await {
+            self.close_open().await;
+            return Err(failure);
+        }
+        finish_ctrl_v(open).await
+    }
+
+    // Serve immediate SelectionTransfer probes (e.g. Klipper reading PASSWORD_HINT)
+    // before sending Ctrl+V so the clipboard manager sees the offer right away.
+    async fn pump_clipboard_briefly(&mut self, budget: Duration) {
+        let deadline = Instant::now() + budget;
+        while let Some(remaining) = deadline.checked_duration_since(Instant::now()) {
+            let Some(open) = self.open.as_mut() else {
+                break;
+            };
+            let Some(clipboard) = open.clipboard.as_mut() else {
+                break;
+            };
+            let next = future::or(
+                async { clipboard.transfers.next().await.map(Some) },
+                async {
+                    async_io::Timer::after(remaining).await;
+                    None
+                },
+            )
+            .await;
+            match next {
+                Some(Some((mime, serial))) => serve(open, &mime, serial).await,
+                _ => break,
+            }
+        }
+    }
+
+    async fn type_keysyms(&mut self, text: &str) -> Result<(), Failure> {
         let keysyms: Vec<i32> = text.chars().filter_map(keysym).collect();
         let Some((&first, rest)) = keysyms.split_first() else {
             return Ok(());
@@ -341,6 +403,28 @@ async fn press(open: &Open, sym: i32) -> Result<(), Failure> {
         .await?;
     }
     Ok(())
+}
+
+async fn press_keycode(open: &Open, keycode: i32, state: KeyState) -> Result<(), Failure> {
+    bounded(
+        CALL_TIMEOUT,
+        "pasting",
+        open.portal
+            .notify_keyboard_keycode(&open.session, keycode, state, Default::default()),
+    )
+    .await
+}
+
+async fn finish_ctrl_v(open: &Open) -> Result<(), Failure> {
+    async_io::Timer::after(Duration::from_millis(10)).await;
+    let res = async {
+        press_keycode(open, KEY_V, KeyState::Pressed).await?;
+        press_keycode(open, KEY_V, KeyState::Released).await
+    }
+    .await;
+    // Always attempt to release Ctrl so the modifier never stays stuck.
+    let rel = press_keycode(open, KEY_LEFTCTRL, KeyState::Released).await;
+    res.and(rel)
 }
 
 async fn serve(open: &Open, mime: &str, serial: u32) {
@@ -483,6 +567,29 @@ async fn request_clipboard(session: &Session<RemoteDesktop>) -> Result<PortalCli
 
 const SPACE_KEYSYM: i32 = 0x20;
 const UNICODE_KEYSYM_BASE: u32 = 0x0100_0000;
+// Linux evdev keycodes (linux/input-event-codes.h) for physical Ctrl+V.
+const KEY_LEFTCTRL: i32 = 29;
+const KEY_V: i32 = 47;
+
+/// Non-Latin-1 characters (Cyrillic, Greek, CJK, emoji, etc.) often fail when
+/// sent as synthetic Unicode keysyms (`0x0100_0000 + cp`) under Wayland/XWayland
+/// layouts; pasting via the portal clipboard + Ctrl+V handles them reliably.
+fn needs_clipboard_paste(text: &str) -> bool {
+    text.chars()
+        .any(|c| !matches!(c, '\n' | '\t') && !c.is_control() && !is_printable_latin_1(c as u32))
+}
+
+/// Match `keysym`'s safety rules: turn line breaks and tabs into spaces and drop
+/// other control characters so pasted speech never submits a terminal command.
+fn sanitize_paste_text(text: &str) -> String {
+    text.chars()
+        .filter_map(|c| match c {
+            '\n' | '\t' => Some(' '),
+            _ if c.is_control() => None,
+            _ => Some(c),
+        })
+        .collect()
+}
 
 // Keysyms, not keycodes, so the desktop's own layout picks the key for each character.
 // (pinned by `tests::latin_1_is_its_own_keysym_and_the_rest_is_offset`)
@@ -599,5 +706,24 @@ mod tests {
     fn zero_minutes_keeps_the_session_open() {
         assert_eq!(idle(0), None);
         assert_eq!(idle(5), Some(Duration::from_secs(300)));
+    }
+
+    #[test]
+    fn non_latin_1_text_uses_clipboard_paste_and_latin_1_stays_on_keysyms() {
+        assert!(!needs_clipboard_paste("Hello world, café! ß\n\t"));
+        assert!(!needs_clipboard_paste(""));
+        assert!(needs_clipboard_paste("Привет, мир!"));
+        assert!(needs_clipboard_paste("Test с русским словом"));
+        assert!(needs_clipboard_paste("日本語"));
+        assert!(needs_clipboard_paste("price: 10€"));
+    }
+
+    #[test]
+    fn sanitize_paste_text_strips_controls_and_flattens_newlines_and_tabs() {
+        assert_eq!(
+            sanitize_paste_text("Привет\nмир\t!\r\u{7f}"),
+            "Привет мир !"
+        );
+        assert_eq!(sanitize_paste_text("\r\u{85}\u{0}"), "");
     }
 }
