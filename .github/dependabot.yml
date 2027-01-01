@@ -6,13 +6,13 @@ updates:
   - package-ecosystem: cargo
     directories: ["/gui", "/settings"]
     schedule:
-      interval: monthly
+      interval: weekly
     cooldown:
       default-days: 7
       # Our own crate, released from karanshukla/vinoUserInterface.
       exclude: ["vino-user-interface"]
     # A dependency takes the first group it matches: the vino theme gets a PR
-    # of its own on the next monthly run.
+    # of its own on the next weekly run.
     groups:
       vino-user-interface:
         patterns: ["vino-user-interface"]
@@ -25,7 +25,7 @@ updates:
   - package-ecosystem: cargo
     directory: /tray
     schedule:
-      interval: monthly
+      interval: weekly
     cooldown:
       default-days: 7
       exclude: ["vino-user-interface"]
