@@ -23,17 +23,14 @@ pub(super) fn stamp_pill(ui: &mut egui::Ui, seconds: u64) -> egui::Response {
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, true, &text));
     if ui.is_rect_visible(rect) {
         let painter = ui.painter();
-        let fill = if response.hovered() {
-            p.accent.gamma_multiply(0.3)
-        } else {
-            p.tint
-        };
-        painter.rect_filled(rect, 6.0, fill);
+        let fill = if response.hovered() { p.field } else { p.tint };
+        painter.rect_filled(rect, theme::shape::full(rect.height()), fill);
         painter.galley(rect.center() - galley.size() / 2.0, galley, p.accent);
         if response.has_focus() {
+            let focus = rect.expand(2.0);
             painter.rect_stroke(
-                rect.expand(2.0),
-                8.0,
+                focus,
+                theme::shape::full(focus.height()),
                 egui::Stroke::new(2.0_f32, p.accent),
                 egui::StrokeKind::Inside,
             );

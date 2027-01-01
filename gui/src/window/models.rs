@@ -205,19 +205,23 @@ impl SettingsWindow {
                     return;
                 }
                 let deletable = status.present && !state.busy;
-                if ui
-                    .add_enabled(deletable, Button::secondary("Delete…"))
-                    .clicked()
+                if a11y::for_what(
+                    ui.add_enabled(deletable, Button::secondary("Delete…")),
+                    &status.label,
+                )
+                .clicked()
                 {
                     confirm = true;
                 }
                 let label = if status.present { "Verify" } else { "Download" };
                 let button = if status.present {
                     Button::secondary(label)
+                } else if matches!(tool, Tool::Speech(_)) {
+                    Button::tonal(label)
                 } else {
                     Button::primary(label)
                 };
-                if ui.add_enabled(!state.busy, button).clicked() {
+                if a11y::for_what(ui.add_enabled(!state.busy, button), &status.label).clicked() {
                     confirm = false;
                     self.run_model(ui.ctx(), tool, "fetch");
                 }
@@ -316,9 +320,11 @@ impl SettingsWindow {
                     return;
                 }
                 let deletable = (status.present || status.source_bytes > 0) && !state.busy;
-                if ui
-                    .add_enabled(deletable, Button::secondary("Delete…"))
-                    .clicked()
+                if a11y::for_what(
+                    ui.add_enabled(deletable, Button::secondary("Delete…")),
+                    &status.label,
+                )
+                .clicked()
                 {
                     self.confirm_delete_whisper = true;
                     self.confirm_delete_source = false;
@@ -371,9 +377,11 @@ impl SettingsWindow {
                         }
                         return;
                     }
-                    if ui
-                        .add_enabled(!state.busy, Button::secondary("Delete…"))
-                        .clicked()
+                    if a11y::for_what(
+                        ui.add_enabled(!state.busy, Button::secondary("Delete…")),
+                        "Whisper source download",
+                    )
+                    .clicked()
                     {
                         self.confirm_delete_source = true;
                         self.confirm_delete_whisper = false;

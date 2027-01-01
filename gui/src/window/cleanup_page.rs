@@ -11,7 +11,7 @@ impl SettingsWindow {
         widgets::banner(
             ui,
             Tone::Warn,
-            "Beta: may miss quiet words or leave the raw transcript unchanged.",
+            "May miss quiet words or leave the raw transcript unchanged.",
             |_| {},
         );
         widgets::columns(ui, |ui, column| match column {

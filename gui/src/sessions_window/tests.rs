@@ -41,9 +41,6 @@ fn scratch_settings() -> PathBuf {
         .join("gui.json")
 }
 
-const CARD_WITH_SUMMARY: usize = 0;
-const CARD_WITHOUT_SUMMARY: usize = 1;
-
 fn listing() -> Listing {
     sessions::parse_listing(
             r#"{"directory": "/t", "auto": true, "model_ready": false, "backfill": 3,
@@ -117,20 +114,12 @@ fn each_session_is_listed_with_what_it_can_do() {
     harness.get_by_label("14:05 · 42 min · system audio · How NPUs work (Firefox)");
     harness.get_by_role_and_label(Role::Heading, "Microphone recording");
     harness.get_by_label("09:00 · 40 s");
-    assert_eq!(
-        harness
-            .query_all_by_role_and_label(Role::Button, "Transcript")
-            .count(),
-        2
-    );
-    harness.get_by_role_and_label(Role::Button, "Summary");
-    harness.get_by_role_and_label(Role::Button, "Summarise");
-    assert_eq!(
-        harness
-            .query_all_by_role_and_label(Role::Button, "More")
-            .count(),
-        2
-    );
+    harness.get_by_role_and_label(Role::Button, "Transcript Local captions talk");
+    harness.get_by_role_and_label(Role::Button, "Transcript Microphone recording");
+    harness.get_by_role_and_label(Role::Button, "Summary Local captions talk");
+    harness.get_by_role_and_label(Role::Button, "Summarise Microphone recording");
+    harness.get_by_role_and_label(Role::Button, "More Local captions talk");
+    harness.get_by_role_and_label(Role::Button, "More Microphone recording");
     assert!(harness.query_by_label("Delete summary").is_none());
     harness.get_by_label("Transcript saving is off. New sessions won't be saved.");
 }
@@ -289,7 +278,7 @@ fn a_session_being_summarised_says_so_and_cannot_be_asked_again() {
     harness.run_steps(2);
     harness.get_by_label("Summarising…");
     harness.get_by_label("Queued");
-    let button = harness.get_by_role_and_label(Role::Button, "Summarise");
+    let button = harness.get_by_role_and_label(Role::Button, "Summarise Microphone recording");
     assert!(button.accesskit_node().is_disabled());
 }
 
@@ -413,9 +402,7 @@ fn export_from_a_card_offers_only_the_transcript_without_a_summary_and_cancels()
     harness.state_mut().window.state.lock().unwrap().listing = Some(Ok(listing()));
     harness.run();
     harness
-        .query_all_by_role_and_label(Role::Button, "More")
-        .nth(CARD_WITHOUT_SUMMARY)
-        .unwrap()
+        .get_by_role_and_label(Role::Button, "More Microphone recording")
         .click();
     harness.run();
     harness.get_by_label("Export…").click();
@@ -437,9 +424,7 @@ fn export_from_a_card_offers_only_the_transcript_without_a_summary_and_cancels()
     assert!(seen.lock().unwrap().is_empty());
 
     harness
-        .query_all_by_role_and_label(Role::Button, "More")
-        .nth(CARD_WITH_SUMMARY)
-        .unwrap()
+        .get_by_role_and_label(Role::Button, "More Local captions talk")
         .click();
     harness.run();
     harness.get_by_label("Export…").click();
@@ -598,9 +583,7 @@ fn read_aloud_is_not_offered_without_vinospeak() {
     harness.state_mut().window.state.lock().unwrap().viewer = Viewer::default();
     harness.run();
     harness
-        .query_all_by_role_and_label(Role::Button, "More")
-        .next()
-        .unwrap()
+        .get_by_role_and_label(Role::Button, "More Local captions talk")
         .click();
     harness.run();
     harness.get_by_label("Show in folder");
@@ -721,9 +704,7 @@ fn going_back_to_all_sessions_stops_it_and_a_card_reads_its_summary() {
     harness.run();
     let _ = std::fs::remove_file(&args);
     harness
-        .query_all_by_role_and_label(Role::Button, "More")
-        .next()
-        .unwrap()
+        .get_by_role_and_label(Role::Button, "More Local captions talk")
         .click();
     harness.run();
     harness.get_by_label("Read aloud").click();
@@ -734,9 +715,7 @@ fn going_back_to_all_sessions_stops_it_and_a_card_reads_its_summary() {
         "--file /t/b.vwsession --part summary\n"
     );
     harness
-        .query_all_by_role_and_label(Role::Button, "More")
-        .next()
-        .unwrap()
+        .get_by_role_and_label(Role::Button, "More Local captions talk")
         .click();
     harness.run();
     harness.get_by_label("Stop reading").click();
@@ -985,10 +964,7 @@ fn a_narrow_row_moves_its_buttons_into_the_menu() {
     harness.run();
     assert!(harness.query_by_label("Transcript").is_none());
     assert!(harness.query_by_label("Summarise").is_none());
-    let more = harness
-        .query_all_by_role_and_label(Role::Button, "More")
-        .nth(CARD_WITHOUT_SUMMARY)
-        .unwrap();
+    let more = harness.get_by_role_and_label(Role::Button, "More Microphone recording");
     assert!(more.rect().max.x <= 340.0);
     more.click();
     harness.run();
@@ -1212,9 +1188,7 @@ fn an_edited_copy_is_opened_as_it_is_and_the_notice_says_so() {
     harness.state_mut().window.state.lock().unwrap().listing = Some(Ok(listing()));
     harness.run();
     harness
-        .query_all_by_role_and_label(Role::Button, "More")
-        .nth(CARD_WITHOUT_SUMMARY)
-        .unwrap()
+        .get_by_role_and_label(Role::Button, "More Microphone recording")
         .click();
     harness.run();
     harness.get_by_label("Open in word processor");
